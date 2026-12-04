@@ -23,11 +23,12 @@ export function SignUpForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
+  const [pdpaConsent, setPdpaConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
 
-  const handleSignUp = async (e: React.SubmitEvent<HTMLFormElement>) => {
+  const handleSignUp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const supabase = createClient();
     setIsLoading(true);
@@ -39,12 +40,22 @@ export function SignUpForm({
       return;
     }
 
+    if (!pdpaConsent) {
+      setError("Please agree to the PDPA data processing notice to continue.");
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const { error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/hub`,
+          data: {
+            pdpa_consent: true,
+            pdpa_accepted_at: new Date().toISOString(),
+          },
         },
       });
       if (error) throw error;
@@ -78,9 +89,7 @@ export function SignUpForm({
                 />
               </div>
               <div className="grid gap-2">
-                <div className="flex items-center">
-                  <Label htmlFor="password">Password</Label>
-                </div>
+                <Label htmlFor="password">Password</Label>
                 <Input
                   id="password"
                   type="password"
@@ -90,9 +99,7 @@ export function SignUpForm({
                 />
               </div>
               <div className="grid gap-2">
-                <div className="flex items-center">
-                  <Label htmlFor="repeat-password">Repeat Password</Label>
-                </div>
+                <Label htmlFor="repeat-password">Repeat Password</Label>
                 <Input
                   id="repeat-password"
                   type="password"
@@ -101,8 +108,34 @@ export function SignUpForm({
                   onChange={(e) => setRepeatPassword(e.target.value)}
                 />
               </div>
+
+              {/* PDPA & Hackathon Real User Consent Checkbox */}
+              <div className="flex items-start gap-2.5">
+                <input
+                  id="pdpa-consent"
+                  type="checkbox"
+                  required
+                  checked={pdpaConsent}
+                  onChange={(e) => setPdpaConsent(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-input accent-primary"
+                />
+                <Label
+                  htmlFor="pdpa-consent"
+                  className="text-xs leading-relaxed font-normal text-muted-foreground"
+                >
+                  I consent to the collection and processing of my email and
+                  learning plan data in accordance with Malaysia&apos;s Personal
+                  Data Protection Act 2010 (PDPA) for the ILMUcode: Jom Bina
+                  Hackathon prototype.
+                </Label>
+              </div>
+
               {error && <p className="text-sm text-red-500">{error}</p>}
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={isLoading || !pdpaConsent}
+              >
                 {isLoading ? "Creating an account..." : "Sign up"}
               </Button>
             </div>
