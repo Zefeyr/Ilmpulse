@@ -92,7 +92,7 @@ export default {
         xl: "20px",
       },
       fontFamily: {
-        display: ["var(--font-mulish)", "sans-serif"],
+        display: ["var(--font-space-grotesk)", "sans-serif"],
         body: ["var(--font-instrument-sans)", "sans-serif"],
         sans: ["var(--font-instrument-sans)", "sans-serif"],
         mono: ["var(--font-spline-sans-mono)", "monospace"],

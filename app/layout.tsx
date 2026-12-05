@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
-import { Instrument_Sans, Mulish, Spline_Sans_Mono } from "next/font/google";
+import {
+  Instrument_Sans,
+  Space_Grotesk,
+  Spline_Sans_Mono,
+} from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import "./globals.css";
 
@@ -14,8 +18,8 @@ export const metadata: Metadata = {
     "Aggregate trending tech and turn discoveries into trackable learning plans.",
 };
 
-const mulish = Mulish({
-  variable: "--font-mulish",
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
   display: "swap",
   subsets: ["latin"],
 });
@@ -40,7 +44,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${mulish.variable} ${instrumentSans.variable} ${splineSansMono.variable}`}
+      className={`${spaceGrotesk.variable} ${instrumentSans.variable} ${splineSansMono.variable}`}
       suppressHydrationWarning
     >
       <body className="font-body antialiased">

@@ -26,7 +26,9 @@ export function AppShell({
             <SidebarNavData />
           </Suspense>
         </aside>
-        <main className="max-w-[1440px] flex-1 p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-6 py-8">
+          {children}
+        </main>
       </div>
     </div>
   );
