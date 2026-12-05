@@ -66,7 +66,7 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4">
+      <header className="anim-enter flex flex-col gap-4">
         <div className="flex items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-3xl font-bold">
@@ -92,7 +92,8 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         </div>
 
         <div
-          className="flex flex-wrap gap-2"
+          className="anim-enter flex flex-wrap gap-2"
+          style={{ animationDelay: "80ms" }}
           role="group"
           aria-label="Filter by domain"
         >
@@ -105,10 +106,10 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
                 aria-pressed={active}
                 onClick={() => setDomain(filter)}
                 className={cn(
-                  "rounded-full border px-3.5 py-1.5 text-xs font-medium",
+                  "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-200",
                   active
                     ? "border-secondary bg-secondary-container/30 text-secondary"
-                    : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline",
+                    : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline hover:text-on-surface",
                 )}
               >
                 {filter === "All" ? "Domain: All" : filter}
@@ -120,13 +121,18 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {itemsWithPlanState.map((item, index) => (
-          <FeedCard
+          <div
             key={item.id}
-            item={item}
-            featured={index === 0 && domain === "All" && query === ""}
-            onOpenDetail={handleOpenDetail}
-            onTogglePlan={handleTogglePlan}
-          />
+            className="anim-enter h-full [&>article]:h-full"
+            style={{ animationDelay: `${Math.min(index * 60, 480)}ms` }}
+          >
+            <FeedCard
+              item={item}
+              featured={index === 0 && domain === "All" && query === ""}
+              onOpenDetail={handleOpenDetail}
+              onTogglePlan={handleTogglePlan}
+            />
+          </div>
         ))}
       </div>
 

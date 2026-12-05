@@ -37,7 +37,9 @@ export function FeedCard({
     <article
       className={cn(
         "flex flex-col gap-3 rounded-md border bg-surface-container p-5 transition-colors hover:border-outline",
-        featured && "border-primary/60",
+        featured && "border-glow card-glow border-transparent",
+        !featured && item.kind === "repo" && "card-glow-blue",
+        !featured && item.kind === "paper" && "card-glow",
       )}
     >
       <header className="flex items-center justify-between gap-2">

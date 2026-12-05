@@ -125,7 +125,7 @@ export function LearningHub({
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-end justify-between gap-4">
+      <header className="anim-enter flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold">
             Personal Learning Hub
@@ -142,11 +142,14 @@ export function LearningHub({
       </header>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <StatTile
-          icon={<Verified size={18} className="text-primary" />}
-          label="Topics Mastered"
-          value={`${stats.topicsMastered} Topics`}
-        />
+        <div className="anim-enter" style={{ animationDelay: "80ms" }}>
+          <StatTile
+            icon={<Verified size={18} className="text-primary" />}
+            label="Topics Mastered"
+            value={`${stats.topicsMastered} Topics`}
+          />
+        </div>
+        <div className="anim-enter" style={{ animationDelay: "140ms" }}>
         <StatTile
           icon={<span className="flex items-end gap-0.5">
             {weekBars.map((h, i) => (
@@ -161,6 +164,8 @@ export function LearningHub({
           value={`${stats.streakDays} Days`}
           valueClassName="text-primary"
         />
+        </div>
+        <div className="anim-enter" style={{ animationDelay: "200ms" }}>
         <StatTile
           icon={
             <span className="font-mono text-xs text-secondary">
@@ -178,6 +183,7 @@ export function LearningHub({
             />
           </div>
         </StatTile>
+        </div>
       </div>
 
       <Tabs defaultValue="board">
@@ -200,8 +206,12 @@ export function LearningHub({
 
         <TabsContent value="board" className="mt-5">
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            {KANBAN_COLUMNS.map((col) => (
-              <section key={col.status} className="flex flex-col gap-3">
+            {KANBAN_COLUMNS.map((col, i) => (
+              <section
+                key={col.status}
+                className="anim-enter flex flex-col gap-3"
+                style={{ animationDelay: `${240 + i * 80}ms` }}
+              >
                 <div className="flex items-center gap-2">
                   <span className={cn("h-2.5 w-2.5 rounded-full", col.dot)} />
                   <h2 className="font-display text-sm font-bold text-on-surface">
@@ -236,7 +246,7 @@ export function LearningHub({
             {MOCK_VAULT.map((entry) => (
               <article
                 key={entry.title}
-                className="flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-5"
+                className="card-glow-blue flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-5 transition-colors duration-300 hover:border-outline"
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-surface-container-high px-2 py-0.5 font-mono text-xs text-primary">
@@ -300,7 +310,7 @@ function StatTile({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between rounded-md border border-outline-variant bg-surface-container p-5">
+    <div className="card-glow flex items-center justify-between rounded-md border border-outline-variant bg-surface-container p-5 transition-colors duration-300 hover:border-outline">
       <div className="flex flex-col gap-1">
         <span className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
           {label}

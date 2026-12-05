@@ -120,3 +120,34 @@
     transform: none;
   }
 }
+
+/* Glow & depth system: cards feel "lit", not "filled" */
+@layer utilities {
+  /* Faint mint wash rising from the bottom-left of a card */
+  .card-glow {
+    background-image: linear-gradient(
+      135deg,
+      rgba(78, 222, 163, 0.06) 0%,
+      rgba(78, 222, 163, 0.015) 40%,
+      transparent 65%
+    );
+  }
+  /* Same wash in secondary blue (for news/recommendation cards) */
+  .card-glow-blue {
+    background-image: linear-gradient(
+      135deg,
+      rgba(173, 198, 255, 0.05) 0%,
+      transparent 60%
+    );
+  }
+  /* Gradient 1px border for highlighted cards. Set --card-glow-bg to the
+     card's fill color so the inner background composes with card-glow. */
+  .border-glow {
+    border-color: transparent;
+    background-image:
+      linear-gradient(var(--card-glow-bg, #1b2029), var(--card-glow-bg, #1b2029)),
+      linear-gradient(135deg, rgba(78, 222, 163, 0.5), rgba(173, 198, 255, 0.25));
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+  }
+}

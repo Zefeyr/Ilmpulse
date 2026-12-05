@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { Breadcrumb } from "@/components/shell/nav";
 import { SidebarNavData, TopBarActionsData } from "@/components/shell/nav-data";
+import { SidebarShell } from "@/components/shell/sidebar";
 
 export function AppShell({
   children,
@@ -9,7 +10,16 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-surface text-on-surface">
+    <div className="relative flex min-h-screen flex-col bg-surface text-on-surface">
+      {/* Ambient spotlight behind the content area */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 55% 40% at 35% 0%, rgba(78,222,163,0.05), transparent 60%), radial-gradient(ellipse 45% 35% at 90% 90%, rgba(173,198,255,0.04), transparent 60%)",
+        }}
+      />
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-outline-variant bg-surface-container-lowest px-6">
         <div className="flex items-center gap-3">
           <AppLogo />
@@ -20,12 +30,12 @@ export function AppShell({
         </Suspense>
       </header>
 
-      <div className="flex flex-1">
-        <aside className="sticky top-14 flex h-[calc(100vh-3.5rem)] w-56 shrink-0 flex-col justify-between border-r border-outline-variant bg-surface-container-lowest px-3 py-5">
+      <div className="relative z-10 flex flex-1">
+        <SidebarShell>
           <Suspense fallback={null}>
             <SidebarNavData />
           </Suspense>
-        </aside>
+        </SidebarShell>
         <main className="mx-auto w-full max-w-[1320px] flex-1 px-6 py-8">
           {children}
         </main>

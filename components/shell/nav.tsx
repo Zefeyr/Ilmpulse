@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useSidebarCollapsed } from "@/components/shell/sidebar";
 import { UserMenu } from "@/components/shell/user-menu";
 
 const NAV_ITEMS = [
@@ -42,38 +43,68 @@ export function SidebarNav({
   digest: DigestStats;
 }) {
   const pathname = usePathname();
+  const collapsed = useSidebarCollapsed();
 
   return (
-    <nav className="flex flex-1 flex-col gap-1">
+    <nav
+      className={cn(
+        "flex flex-1 flex-col gap-1",
+        collapsed && "items-center",
+      )}
+    >
       {NAV_ITEMS.map(({ label, href, icon: Icon, ...rest }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
             key={href}
             href={href}
+            title={label}
             className={cn(
-              "flex items-center gap-3 rounded border px-3 py-2.5 text-sm",
+              "relative flex items-center gap-3 rounded border px-3 py-2.5 text-sm",
+              collapsed && "w-full justify-center px-0",
               active
                 ? "border-outline-variant/60 bg-surface-container-high text-on-surface"
                 : "border-transparent text-on-surface-variant hover:bg-surface-container-low",
             )}
           >
             <Icon size={18} className={cn(active && "text-primary")} />
-            <span className="flex-1">{label}</span>
-            {"badge" in rest && (
+            {!collapsed && <span className="flex-1">{label}</span>}
+            {!collapsed && "badge" in rest && (
               <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-xs text-primary">
                 {planCount}
               </span>
             )}
+            {collapsed && "badge" in rest && planCount > 0 && (
+              <span
+                className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary"
+                title={`${planCount} active plans`}
+              />
+            )}
           </Link>
         );
       })}
-      <DigestCard digest={digest} />
+      <DigestCard digest={digest} collapsed={collapsed} />
     </nav>
   );
 }
 
-function DigestCard({ digest }: { digest: DigestStats }) {
+function DigestCard({
+  digest,
+  collapsed,
+}: {
+  digest: DigestStats;
+  collapsed: boolean;
+}) {
+  if (collapsed) {
+    return (
+      <div
+        className="mt-6 flex w-full justify-center rounded-md border border-outline-variant bg-surface-container-low p-2.5"
+        title={`${digest.papers} papers & ${digest.repos} repos distilled today`}
+      >
+        <Rss size={16} className="text-primary" />
+      </div>
+    );
+  }
   return (
     <div className="mt-6 rounded-md border border-outline-variant bg-surface-container-low p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-on-surface">

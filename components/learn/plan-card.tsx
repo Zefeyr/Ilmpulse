@@ -37,8 +37,10 @@ export function PlanCard({
   return (
     <article
       className={cn(
-        "flex flex-col gap-3 rounded-md border bg-surface-container p-5",
-        plan.isFocus && "border-primary",
+        "flex flex-col gap-3 rounded-md border bg-surface-container p-5 transition-colors duration-300",
+        plan.isFocus
+          ? "card-glow border-glow border-transparent"
+          : "card-glow border-outline-variant hover:border-outline",
       )}
     >
       <header className="flex flex-wrap items-center gap-2">
@@ -148,7 +150,7 @@ function TaskRow({
 
 function MasteredCard({ plan }: { plan: LearningPlan }) {
   return (
-    <article className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface-container p-5">
+    <article className="card-glow flex flex-col gap-3 rounded-md border border-outline-variant bg-surface-container p-5">
       <header className="flex flex-wrap items-center gap-2">
         <span className={cn("h-2 w-2 rounded-full", STATUS_DOT.mastered)} />
         <span className="text-xs text-on-surface-variant">

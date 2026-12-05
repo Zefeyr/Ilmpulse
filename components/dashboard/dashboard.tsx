@@ -12,6 +12,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { KIND_META, KIND_OF } from "@/components/radar/kind-meta";
+import { useScrollReveal } from "@/lib/hooks/use-scroll-reveal";
 import { cn } from "@/lib/utils";
 import type { FeedItem, LearningPlan } from "@/lib/types";
 
@@ -31,10 +32,11 @@ export interface DashboardData {
 
 export function Dashboard({ data }: { data: DashboardData }) {
   const { userName, streakDays, weeklyStepsDone, weeklyStepsTotal } = data;
+  const revealRef = useScrollReveal<HTMLDivElement>();
 
   return (
-    <div className="flex flex-col gap-8">
-      <header className="flex items-end justify-between gap-4">
+    <div ref={revealRef} className="flex flex-col gap-8">
+      <header className="anim-enter flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold">
             Welcome back{userName ? `, ${userName}` : ""}
@@ -49,8 +51,15 @@ export function Dashboard({ data }: { data: DashboardData }) {
 
       {/* Top row: Ongoing Learning Plan + Workflow Ideas */}
       <div className="grid gap-8 xl:grid-cols-3">
-        <OngoingPlans plans={data.ongoingPlans} />
-        <WorkflowIdeas />
+        <div
+          className="anim-enter xl:col-span-2 [&>section]:h-full"
+          style={{ animationDelay: "80ms" }}
+        >
+          <OngoingPlans plans={data.ongoingPlans} />
+        </div>
+        <div className="anim-enter" style={{ animationDelay: "120ms" }}>
+          <WorkflowIdeas />
+        </div>
       </div>
 
       {/* Bottom row: Latest News + You Might Like */}
@@ -99,8 +108,14 @@ function OngoingPlans({ plans }: { plans: LearningPlan[] }) {
         link={{ href: "/learn", label: "Open Learning Hub" }}
       />
       <div className="grid gap-4 md:grid-cols-2">
-        {plans.slice(0, 2).map((plan) => (
-          <PlanSummaryCard key={plan.id} plan={plan} />
+        {plans.slice(0, 2).map((plan, i) => (
+          <div
+            key={plan.id}
+            className="anim-enter"
+            style={{ animationDelay: `${160 + i * 80}ms` }}
+          >
+            <PlanSummaryCard plan={plan} />
+          </div>
         ))}
       </div>
     </section>
@@ -117,8 +132,10 @@ function PlanSummaryCard({ plan }: { plan: LearningPlan }) {
   return (
     <article
       className={cn(
-        "flex flex-col gap-3 rounded-md border bg-surface-container p-5",
-        plan.isFocus ? "border-primary/60" : "border-outline-variant",
+        "flex h-full flex-col gap-3 rounded-md border bg-surface-container p-5 transition-colors duration-300",
+        plan.isFocus
+          ? "card-glow border-glow border-transparent"
+          : "card-glow border-outline-variant hover:border-outline",
       )}
     >
       <div className="flex items-center justify-between">
@@ -181,12 +198,13 @@ function WorkflowIdeas() {
         title="Workflow Ideas"
       />
       <div className="flex flex-col gap-3">
-        {WORKFLOW_IDEAS.map((idea) => {
+        {WORKFLOW_IDEAS.map((idea, i) => {
           const active = !!enabled[idea.title];
           return (
             <article
               key={idea.title}
-              className="flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4"
+              className="anim-enter flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline"
+              style={{ animationDelay: `${160 + i * 60}ms` }}
             >
               <h3 className="text-sm font-semibold text-on-surface">
                 {idea.title}
@@ -202,7 +220,7 @@ function WorkflowIdeas() {
                   setEnabled((prev) => ({ ...prev, [idea.title]: !active }))
                 }
                 className={cn(
-                  "w-fit gap-1.5 border-outline-variant",
+                  "w-fit gap-1.5 border-outline-variant transition-all duration-200",
                   active
                     ? "border-primary/60 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
                     : "bg-surface-container-low text-on-surface-variant hover:text-on-surface",
@@ -228,8 +246,14 @@ function LatestNews({ items }: { items: FeedItem[] }) {
         link={{ href: "/radar", label: "View All Radar" }}
       />
       <div className="flex flex-col gap-3">
-        {items.slice(0, 3).map((item) => (
-          <NewsRow key={item.id} item={item} />
+        {items.slice(0, 3).map((item, i) => (
+          <div
+            key={item.id}
+            data-reveal
+            style={{ "--reveal-delay": `${i * 100}ms` } as React.CSSProperties}
+          >
+            <NewsRow item={item} />
+          </div>
         ))}
       </div>
     </section>
@@ -241,7 +265,7 @@ function NewsRow({ item }: { item: FeedItem }) {
   const meta = KIND_META[kind];
 
   return (
-    <article className="flex items-start gap-3 rounded-md border border-outline-variant bg-surface-container p-4">
+    <article className="card-glow-blue flex h-full items-start gap-3 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline">
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-xs">
           <span
@@ -265,7 +289,7 @@ function NewsRow({ item }: { item: FeedItem }) {
         variant="outline"
         size="icon"
         aria-label={`Add ${item.title} to learning plan`}
-        className="h-9 w-9 shrink-0 rounded border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-primary"
+        className="h-9 w-9 shrink-0 rounded border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-200 hover:border-primary/60 hover:text-primary"
       >
         <Plus size={15} />
       </Button>
@@ -287,14 +311,18 @@ function Recommendations({
         title="You Might Like"
       />
       <div className="flex flex-col gap-3">
-        {recommendations.map(({ reason, item }) => {
+        {recommendations.map(({ reason, item }, i) => {
           const isAdded = !!added[item.id];
           const kind = KIND_OF[item.source];
           const meta = KIND_META[kind];
           return (
-            <article
+            <div
               key={item.id}
-              className="flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4"
+              data-reveal
+              style={{ "--reveal-delay": `${i * 100}ms` } as React.CSSProperties}
+            >
+            <article
+              className="card-glow-blue flex h-full flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline"
             >
               <span className={cn("text-xs font-medium", meta.text)}>
                 {reason}
@@ -317,7 +345,7 @@ function Recommendations({
                     setAdded((prev) => ({ ...prev, [item.id]: !isAdded }))
                   }
                   className={cn(
-                    "flex items-center gap-1 rounded px-2 py-1 text-xs font-medium",
+                    "flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors duration-200",
                     isAdded
                       ? "bg-primary/15 text-primary"
                       : "text-secondary hover:bg-secondary-container/20",
@@ -328,6 +356,7 @@ function Recommendations({
                 </button>
               </div>
             </article>
+            </div>
           );
         })}
       </div>
