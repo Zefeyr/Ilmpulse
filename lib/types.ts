@@ -1,0 +1,90 @@
+// Shared types for Ilmpulse UI, typed against the Supabase schema in
+// lib/supabase/schema.sql. Fields marked with "not in DB yet" need extra
+// columns — raise with Member 1 (infra) before the live-data swap.
+
+export type FeedSource = "arxiv" | "github" | "hackernews";
+
+/** Domain tag used by radar filter pills (UI-level grouping). */
+export type Domain =
+  | "LLMs"
+  | "Web Dev"
+  | "DevOps"
+  | "Computer Vision"
+  | "Cybersecurity";
+
+export type FeedItemKind = "paper" | "repo" | "architecture";
+
+/** UI representation of a feed_items row (some fields not in DB yet). */
+export interface FeedItem {
+  id: string;
+  source: FeedSource;
+  externalId: string;
+  title: string;
+  url: string;
+  kind: FeedItemKind; // not in DB yet — derive or add a column
+  summaryBullets: SummaryBullets | null; // not in DB yet — AI 3-bullet breakdown
+  domains: Domain[]; // not in DB yet — derive from tags
+  tags: string[];
+  publishedAt: string;
+  /** Precomputed relative publish label (e.g. "3 days ago") — avoids
+      Date.now() in client components under Cache Components. */
+  publishedLabel: string;
+  // Repo-specific metrics (not in DB yet)
+  starVelocity?: string; // e.g. "+1.8k stars this week"
+  starTotal?: string; // e.g. "48.2k total"
+  language?: string;
+  // Architecture-specific (not in DB yet)
+  flowNodes?: [string, string, string]; // Input -> Process -> Output
+  tradeOff?: string;
+  // Stats
+  /** How many users have added this item to a learning plan. */
+  planAdds?: number; // not in DB yet — needs count via learning_plans.feed_item_id
+  addedToPlan?: boolean;
+}
+
+export interface SummaryBullets {
+  problem: string;
+  innovation: string;
+  results: string;
+}
+
+export interface GlossaryTerm {
+  term: string;
+  definition: string;
+}
+
+export type PlanStatus = "to_learn" | "in_progress" | "mastered";
+
+/** UI representation of a learning_plans row (status/notes not in DB yet). */
+export interface LearningPlan {
+  id: string;
+  feedItemId: string | null;
+  topic: string;
+  goal: string | null;
+  status: PlanStatus; // not in DB yet — add a status column
+  isFocus: boolean; // "Active Focus" card on dashboard — not in DB yet
+  sourceLabel: string; // e.g. "From Tech Radar • AI Paper"
+  domains: Domain[];
+  tags: string[];
+  masteredAt?: string;
+  masteredSummary?: string;
+  tasks: ChecklistTask[];
+}
+
+/** UI representation of a checklist_tasks row (notes not in DB yet). */
+export interface ChecklistTask {
+  id: string;
+  planId: string;
+  title: string;
+  notes: string | null;
+  isCompleted: boolean;
+  position: number;
+}
+
+export interface PlanStats {
+  topicsMastered: number;
+  streakDays: number;
+  weeklyCompletionPct: number;
+  weeklyStepsDone: number;
+  weeklyStepsTotal: number;
+}
