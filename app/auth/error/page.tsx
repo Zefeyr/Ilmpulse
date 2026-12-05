@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CircleAlert } from "lucide-react";
 import { Suspense } from "react";
 
 async function ErrorContent({
@@ -8,18 +8,12 @@ async function ErrorContent({
 }) {
   const params = await searchParams;
 
-  return (
-    <>
-      {params?.error ? (
-        <p className="text-sm text-muted-foreground">
-          Code error: {params.error}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          An unspecified error occurred.
-        </p>
-      )}
-    </>
+  return params?.error ? (
+    <p className="text-sm text-muted-foreground">Code error: {params.error}</p>
+  ) : (
+    <p className="text-sm text-muted-foreground">
+      An unspecified error occurred.
+    </p>
   );
 }
 
@@ -29,21 +23,18 @@ export default function Page({
   searchParams: Promise<{ error: string }>;
 }) {
   return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-2xl">
-                Sorry, something went wrong.
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Suspense>
-                <ErrorContent searchParams={searchParams} />
-              </Suspense>
-            </CardContent>
-          </Card>
+    <div className="flex flex-col gap-8">
+      <span className="flex h-11 w-11 items-center justify-center rounded-md bg-destructive/15 text-destructive">
+        <CircleAlert size={22} />
+      </span>
+      <div>
+        <h1 className="font-display text-3xl font-bold text-on-surface">
+          Sorry, something went wrong.
+        </h1>
+        <div className="mt-1.5">
+          <Suspense>
+            <ErrorContent searchParams={searchParams} />
+          </Suspense>
         </div>
       </div>
     </div>

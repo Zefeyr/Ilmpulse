@@ -1,32 +1,27 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import Link from "next/link";
+import { MailCheck } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 export default function Page() {
   return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-2xl">
-                Thank you for signing up!
-              </CardTitle>
-              <CardDescription>Check your email to confirm</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                You&apos;ve successfully signed up. Please check your email to
-                confirm your account before signing in.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+    <div className="flex flex-col gap-8">
+      <span className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/15 text-primary">
+        <MailCheck size={22} />
+      </span>
+      <div>
+        <h1 className="font-display text-3xl font-bold text-on-surface">
+          Thank you for signing up!
+        </h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-on-surface-variant">
+          We&apos;ve sent a confirmation link to your email address. Click it
+          to activate your account, then sign in to start building your
+          learning plans.
+        </p>
       </div>
+      <Button asChild className="h-11">
+        <Link href="/auth/login">Back to sign in</Link>
+      </Button>
     </div>
   );
 }
