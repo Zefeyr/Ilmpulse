@@ -14,13 +14,32 @@ import { PlanCard } from "@/components/learn/plan-card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import type { LearningPlan, PlanStats } from "@/lib/types";
+import type { ChecklistTask, LearningPlan, PlanStats } from "@/lib/types";
 
 const KANBAN_COLUMNS = [
   { status: "to_learn", label: "To Learn", dot: "bg-outline" },
   { status: "in_progress", label: "In Progress", dot: "bg-secondary" },
   { status: "mastered", label: "Mastered", dot: "bg-primary" },
 ] as const;
+
+/**
+ * Kanban transition rule: checking the first task starts a plan
+ * (to_learn → in_progress); completing every task masters it
+ * (→ mastered, stamped with today's date); unchecking any task after
+ * that reverts to in_progress. Client-side only until persistence lands.
+ */
+function deriveStatus(
+  plan: LearningPlan,
+  tasks: ChecklistTask[],
+): LearningPlan["status"] {
+  const done = tasks.filter((t) => t.isCompleted).length;
+
+  if (done === 0) return plan.status === "mastered" ? "mastered" : "to_learn";
+  if (done === tasks.length && tasks.length > 0) {
+    return "mastered";
+  }
+  return "in_progress";
+}
 
 interface VaultEntry {
   tag: string;
@@ -69,16 +88,21 @@ export function LearningHub({
 
   const toggleTask = (planId: string, taskId: string) => {
     setPlans((prev) =>
-      prev.map((plan) =>
-        plan.id !== planId
-          ? plan
-          : {
-              ...plan,
-              tasks: plan.tasks.map((t) =>
-                t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t,
-              ),
-            },
-      ),
+      prev.map((plan) => {
+        if (plan.id !== planId) return plan;
+
+        const tasks = plan.tasks.map((t) =>
+          t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t,
+        );
+
+        const status = deriveStatus(plan, tasks);
+        const masteredAt =
+          status === "mastered" && plan.status !== "mastered"
+            ? new Date().toISOString()
+            : plan.masteredAt;
+
+        return { ...plan, tasks, status, masteredAt };
+      }),
     );
   };
 
