@@ -47,15 +47,38 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
 
-// Replace lines 49-58 in proxy.ts with this:
-if (
-  !user &&
-  request.nextUrl.pathname.startsWith("/hub")
-) {
-  const url = request.nextUrl.clone();
-  url.pathname = "/auth/login";
-  return NextResponse.redirect(url);
-}
+  // Protected app routes: require a signed-in session. The landing page
+  // stays public.
+  const PROTECTED_PREFIXES = ["/dashboard", "/radar", "/learn", "/hub", "/archived", "/settings"];
+
+  if (
+    !user &&
+    PROTECTED_PREFIXES.some((prefix) =>
+      request.nextUrl.pathname.startsWith(prefix),
+    )
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/login";
+    url.searchParams.set("next", request.nextUrl.pathname);
+    return NextResponse.redirect(url);
+  }
+
+  // Signed-in users have no business on auth pages — bounce them into the
+  // app (honoring ?next= only for same-origin relative paths).
+  const AUTH_PAGES = ["/auth/login", "/auth/sign-up", "/auth/forgot-password"];
+  if (
+    user &&
+    AUTH_PAGES.some((page) => request.nextUrl.pathname.startsWith(page))
+  ) {
+    const url = request.nextUrl.clone();
+    const rawNext = request.nextUrl.searchParams.get("next");
+    url.pathname =
+      rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+        ? rawNext
+        : "/dashboard";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is.
   // If you're creating a new response object with NextResponse.next() make sure to:
