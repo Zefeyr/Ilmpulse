@@ -1,110 +1,90 @@
-<a href="https://demo-nextjs-with-supabase.vercel.app/">
-  <img alt="Next.js and Supabase Starter Kit - the fastest way to build apps with Next.js and Supabase" src="https://demo-nextjs-with-supabase.vercel.app/opengraph-image.png">
-  <h1 align="center">Next.js and Supabase Starter Kit</h1>
-</a>
+# ILMPulse
 
-<p align="center">
- The fastest way to build apps with Next.js and Supabase
-</p>
+A centralized platform that aggregates trending tech developments — arXiv papers, GitHub projects, and Hacker News stories — summarizes them into digestible insights with AI, and converts those discoveries into personalized, trackable learning checklists.
 
-<p align="center">
-  <a href="#features"><strong>Features</strong></a> ·
-  <a href="#demo"><strong>Demo</strong></a> ·
-  <a href="#deploy-to-vercel"><strong>Deploy to Vercel</strong></a> ·
-  <a href="#clone-and-run-locally"><strong>Clone and run locally</strong></a> ·
-  <a href="#feedback-and-issues"><strong>Feedback and issues</strong></a>
-  <a href="#more-supabase-examples"><strong>More Examples</strong></a>
-</p>
-<br/>
+Built for the ILMUcode Hackathon with [ILMUcode](https://ilmu.ai) powering the AI pipeline.
 
-## Features
+## How it works
 
-- Works across the entire [Next.js](https://nextjs.org) stack
-  - App Router
-  - Pages Router
-  - Proxy
-  - Client
-  - Server
-  - It just works!
-- supabase-ssr. A package to configure Supabase Auth to use cookies
-- Password-based authentication block installed via the [Supabase UI Library](https://supabase.com/ui/docs/nextjs/password-based-auth)
-- Styling with [Tailwind CSS](https://tailwindcss.com)
-- Components with [shadcn/ui](https://ui.shadcn.com/)
-- Optional deployment with [Supabase Vercel Integration and Vercel deploy](#deploy-your-own)
-  - Environment variables automatically assigned to Vercel project
-
-## Demo
-
-You can view a fully working demo at [demo-nextjs-with-supabase.vercel.app](https://demo-nextjs-with-supabase.vercel.app/).
-
-## Deploy to Vercel
-
-Vercel deployment will guide you through creating a Supabase account and project.
-
-After installation of the Supabase integration, all relevant environment variables will be assigned to the project so the deployment is fully functioning.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&project-name=nextjs-with-supabase&repository-name=nextjs-with-supabase&demo-title=nextjs-with-supabase&demo-description=This+starter+configures+Supabase+Auth+to+use+cookies%2C+making+the+user%27s+session+available+throughout+the+entire+Next.js+app+-+Client+Components%2C+Server+Components%2C+Route+Handlers%2C+Server+Actions+and+Middleware.&demo-url=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2F&external-id=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&demo-image=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2Fopengraph-image.png)
-
-The above will also clone the Starter kit to your GitHub, you can clone that locally and develop locally.
-
-If you wish to just develop locally and not deploy to Vercel, [follow the steps below](#clone-and-run-locally).
-
-## Clone and run locally
-
-1. You'll first need a Supabase project which can be made [via the Supabase dashboard](https://database.new)
-
-2. Create a Next.js app using the Supabase Starter template npx command
-
-   ```bash
-   npx create-next-app --example with-supabase with-supabase-app
-   ```
-
-   ```bash
-   yarn create next-app --example with-supabase with-supabase-app
-   ```
-
-   ```bash
-   pnpm create next-app --example with-supabase with-supabase-app
-   ```
-
-3. Use `cd` to change into the app's directory
-
-   ```bash
-   cd with-supabase-app
-   ```
-
-4. Rename `.env.example` to `.env.local` and update the following:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=[INSERT SUPABASE PROJECT URL]
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=[INSERT SUPABASE PROJECT API PUBLISHABLE OR ANON KEY]
+```
+arXiv API ─┐
+GitHub API ─┼─► normalize ─► ILMU summarize ─► upsert ─► Tech Radar (cached reads)
+HN API ────┘              (ilmu-mini-v3.3)   (Supabase)
+                                                    │
+                                    "Add to Learning Plan"
+                                                    ▼
+                                  AI checklist ─► Personal Learning Hub (Kanban)
 ```
 
-> [!NOTE]
-> This example uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, which refers to Supabase's new **publishable** key format.
-> Both legacy **anon** keys and new **publishable** keys can be used with this variable name during the transition period. Supabase's dashboard may show `NEXT_PUBLIC_SUPABASE_ANON_KEY`; its value can be used in this example.
-> See the [full announcement](https://github.com/orgs/supabase/discussions/29260) for more information.
+- **Daily ingestion** — `vercel.json` schedules `/api/cron/ingest` (bearer-token protected) to fetch fresh items from each source, summarize them with `ilmu-mini-v3.3` (JSON mode, strict validation), and upsert into Supabase keyed on `(source, external_id)`. Summaries are cached in the database — feed pages never call the model, so reads are instant.
+- **Tech Radar** — domain-filtered feed cards with 3-bullet AI summaries (problem / innovation / outcome), GitHub star metrics, and architecture flow breakdowns.
+- **Personal Learning Hub** — a Kanban board (To Learn / In Progress / Mastered) where any topic or saved feed item becomes a 4–5 step AI-generated study checklist.
+- **Security** — Supabase Auth + Row-Level Security isolates every user's plans and tasks; only the service-role backend writes public feed data; no arbitrary URL fetching in the pipeline.
 
-Both `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` can be found in [your Supabase project's API settings](https://supabase.com/dashboard/project/_?showConnect=true)
+## Tech stack
 
-5. You can now run the Next.js local development server:
+| Layer | Choice |
+|---|---|
+| Framework | Next.js (App Router) + TypeScript |
+| UI | Tailwind CSS + shadcn/ui + lucide-react |
+| Database & Auth | Supabase (PostgreSQL, SSR auth, RLS) |
+| AI | ILMU API (`ilmu-mini-v3.3`, OpenAI-compatible) |
+| Sources | arXiv API · GitHub REST Search · Hacker News API |
+| Ingestion | Vercel Cron |
+| Hosting | Vercel |
 
-   ```bash
-   npm run dev
-   ```
+## Project structure
 
-   The starter kit should now be running on [localhost:3000](http://localhost:3000/).
+```
+app/api/cron/ingest/route.ts     # daily ingestion endpoint (cron)
+app/api/generate-checklist/      # AI study-checklist endpoint
+lib/ingest/sources/              # arxiv.ts · github.ts · hn.ts adapters
+lib/ingest/summarize.ts          # ILMU summarizer + output validation
+lib/ingest/persist.ts            # upserts + star-velocity deltas
+lib/queries/                     # feed & plan reads (UI data layer)
+lib/supabase/                    # SSR / admin clients + base schema
+supabase/migrations/             # SQL migrations
+components/radar/ · learn/       # Tech Radar & Learning Hub UI
+```
 
-6. This template comes with the default shadcn/ui style initialized. If you instead want other ui.shadcn styles, delete `components.json` and [re-install shadcn/ui](https://ui.shadcn.com/docs/installation/next)
+## Environment variables
 
-> Check out [the docs for Local Development](https://supabase.com/docs/guides/getting-started/local-development) to also run Supabase locally.
+| Variable | Required | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | yes | Public anon key (RLS-protected reads) |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only writes for the ingestion pipeline |
+| `ILMU_API_KEY` | yes | ILMU API key for summaries & checklists |
+| `CRON_SECRET` | yes | Bearer token guarding `/api/cron/ingest` |
+| `GITHUB_TOKEN` | optional | Raises GitHub Search rate limit to 5,000 req/h |
 
-## Feedback and issues
+See `.env.example` for the template. Never commit real values.
 
-Please file feedback and issues over on the [Supabase GitHub org](https://github.com/supabase/supabase/issues/new/choose).
+## Running locally
 
-## More Supabase examples
+```bash
+npm install
+npm run dev
+```
 
-- [Next.js Subscription Payments Starter](https://github.com/vercel/nextjs-subscription-payments)
-- [Cookie-based Auth and the Next.js 13 App Router (free course)](https://youtube.com/playlist?list=PL5S4mPUpp4OtMhpnp93EFSo42iQ40XjbF)
-- [Supabase Auth and the Next.js App Router](https://github.com/supabase/supabase/tree/master/examples/auth/nextjs)
+Then apply `supabase/migrations/0002_ingest_columns.sql` to your Supabase project and fill in `.env.local`.
+
+To preview what the ingestion pipeline fetches (no database or API key needed):
+
+```bash
+npx tsx scripts/demo-adapters.mts
+```
+
+To trigger a manual ingest run:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/ingest
+```
+
+## Team
+
+Built during Build Week (1–8 December 2026) by the ILMPulse team — infra/auth, AI & data ingestion, Tech Radar frontend, and Learning Hub frontend & real-user validation.
+
+## License
+
+For hackathon demonstration purposes.
