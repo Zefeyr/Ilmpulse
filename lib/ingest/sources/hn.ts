@@ -36,6 +36,9 @@ export async function fetchHackerNews(): Promise<SourceResult> {
     const selected = items
       .filter((i): i is HnItem => i !== null && i.type === "story")
       .filter((i) => (i.time ?? 0) >= cutoff)
+      // Community-quality gate: a 3-day story needs real traction to be
+      // worth a feed slot.
+      .filter((i) => (i.score ?? 0) >= 100)
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
       .slice(0, KEEP_ITEMS)
       .map(toRawItem);

@@ -10,9 +10,11 @@ import { NextResponse } from "next/server";
 import { fetchArxiv } from "@/lib/ingest/sources/arxiv";
 import { fetchGitHub } from "@/lib/ingest/sources/github";
 import { fetchHackerNews } from "@/lib/ingest/sources/hn";
+import { fetchHuggingFace } from "@/lib/ingest/sources/huggingface";
 import { upsertItems } from "@/lib/ingest/persist";
 import { summarizeItem, SUMMARY_MODEL, SUMMARY_VERSION } from "@/lib/ingest/summarize";
 import type { RawItem } from "@/lib/ingest/types";
+
 const MAX_SUMMARIES_PER_RUN = 15;
 
 // Request handlers are always dynamic under Cache Components; only the
@@ -40,13 +42,24 @@ async function handle(req: Request) {
   }
 
   const startedAt = Date.now();
-  const [arxiv, github, hn] = await Promise.all([
+  const [arxiv, github, hn, hf] = await Promise.all([
     fetchArxiv(),
     fetchGitHub(),
     fetchHackerNews(),
+    fetchHuggingFace(),
   ]);
-  const sourceErrors = [...arxiv.errors, ...github.errors, ...hn.errors];
-  const raw: RawItem[] = dedupe([...arxiv.items, ...github.items, ...hn.items]);
+  const sourceErrors = [
+    ...arxiv.errors,
+    ...github.errors,
+    ...hn.errors,
+    ...hf.errors,
+  ];
+  const raw: RawItem[] = dedupe([
+    ...arxiv.items,
+    ...hf.items,
+    ...github.items,
+    ...hn.items,
+  ]);
 
   let summarized = 0;
   let summarizeFailed = 0;
@@ -107,10 +120,34 @@ async function handle(req: Request) {
 
 function dedupe(items: RawItem[]): RawItem[] {
   const seen = new Set<string>();
-  return items.filter((i) => {
+  const titles = new Set<string>();
+  let crossSourceDrops = 0;
+  const kept = items.filter((i) => {
     const key = `${i.source}::${i.externalId}`;
     if (seen.has(key)) return false;
+    // Cross-source dedupe: the same paper/tool surfaces on arXiv, HF Daily
+    // Papers, and HN. Keep the first occurrence (earlier sources win) and
+    // drop normalized-title matches.
+    const title = normalizeTitle(i.title);
+    if (title.length > 20 && titles.has(title)) {
+      crossSourceDrops++;
+      return false;
+    }
     seen.add(key);
+    if (title.length > 20) titles.add(title);
     return true;
   });
+  if (crossSourceDrops > 0) {
+    console.log(`[ingest] dropped ${crossSourceDrops} cross-source duplicates`);
+  }
+  return kept;
+}
+
+/** Case/punctuation-insensitive title key for duplicate detection. */
+function normalizeTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
