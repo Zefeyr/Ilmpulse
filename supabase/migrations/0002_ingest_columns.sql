@@ -34,3 +34,22 @@ create index if not exists feed_items_domains_idx
 -- Learning plans: efficient per-user board + dashboard stat queries.
 create index if not exists learning_plans_user_id_idx
   on public.learning_plans (user_id, status);
+
+-- 4. Saved items ("Save News" bookmarks / Resource Vault, private per user).
+create table if not exists public.saved_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  feed_item_id uuid not null references public.feed_items(id) on delete cascade,
+  created_at timestamptz default now(),
+  unique (user_id, feed_item_id)
+);
+
+alter table public.saved_items enable row level security;
+
+create policy "Users manage own saved_items"
+  on public.saved_items for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+create index if not exists saved_items_user_id_idx
+  on public.saved_items (user_id, created_at desc);
