@@ -13,6 +13,7 @@ export interface UpsertStats {
 export type PersistItem = RawItem & {
   summary?: { problem: string; innovation: string; outcome: string };
   checklist?: string[];
+  aiScore?: number;
 };
 
 export async function upsertItems(items: PersistItem[]): Promise<UpsertStats> {
@@ -58,6 +59,7 @@ export async function upsertItems(items: PersistItem[]): Promise<UpsertStats> {
       summarized_at: item.summary ? now : null,
       summary_model: item.summary ? SUMMARY_MODEL : null,
       summary_version: item.summary ? SUMMARY_VERSION : null,
+      ai_score: item.summary ? (item.aiScore ?? null) : null,
     };
   });
 

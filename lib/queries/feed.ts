@@ -31,6 +31,7 @@ interface FeedRow {
   language: string | null;
   flow_nodes: string[] | null;
   trade_off: string | null;
+  ai_score: number | null;
 }
 
 export async function getFeedItems(): Promise<FeedItem[]> {
@@ -76,6 +77,7 @@ export async function getFeedItems(): Promise<FeedItem[]> {
         ? [row.flow_nodes[0], row.flow_nodes[1], row.flow_nodes[2]]
         : undefined,
     tradeOff: row.trade_off ?? undefined,
+    aiScore: row.ai_score ?? undefined,
   }));
 }
 

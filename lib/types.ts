@@ -40,6 +40,9 @@ export interface FeedItem {
   /** How many users have added this item to a learning plan. */
   planAdds?: number; // not in DB yet — needs count via learning_plans.feed_item_id
   addedToPlan?: boolean;
+  /** 1-10 AI relevance score (novelty + usefulness for a junior dev);
+      present once the item has been summarized. */
+  aiScore?: number;
 }
 
 export interface SummaryBullets {

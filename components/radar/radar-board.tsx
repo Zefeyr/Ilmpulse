@@ -73,6 +73,7 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
   const [webResults, setWebResults] = useState<SearchResultItem[] | null>(null);
   const [webSearching, setWebSearching] = useState(false);
   const [webError, setWebError] = useState<string | null>(null);
+  const [promoted, setPromoted] = useState<Set<string>>(new Set());
 
   // Live web search: when the query is long enough, hit /api/search for
   // results beyond what's already ingested. Debounced; ephemeral.
@@ -139,6 +140,11 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
 
     return [...list].sort((a, b) => {
       if (sortMode === "popular") {
+        // AI relevance score drives "popular" when present (summarized
+        // items); unscored items fall back to 0 so they sink naturally.
+        const scoreOf = (i: FeedItem) => i.aiScore ?? 0;
+        const diff = scoreOf(b) - scoreOf(a);
+        if (diff !== 0) return diff;
         return (b.planAdds ?? 0) - (a.planAdds ?? 0);
       }
       return (
@@ -180,9 +186,52 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
   };
 
   const handleTogglePlan = (item: FeedItem) => {
-    toggleSave(item.id);
+    // Web results have no DB row yet: promote first, then save against the
+    // real feed_items id. Feed items save directly as before.
+    if (item.publishedLabel === "web result") {
+      void promoteAndSave(item);
+    } else {
+      toggleSave(item.id);
+    }
     if (selected?.id === item.id) {
-      setSelected({ ...item, addedToPlan: !selected.addedToPlan });
+      setSelected({ ...item, addedToPlan: !item.addedToPlan });
+    }
+  };
+
+  const promoteAndSave = async (item: FeedItem) => {
+    // Optimistic: mark saved immediately; reconcile once persisted.
+    setPromoted((prev) => new Set(prev).add(`${item.source}::${item.externalId}`));
+    try {
+      const res = await fetch("/api/save-searched-item", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item: {
+            source: item.source,
+            externalId: item.externalId,
+            title: item.title,
+            url: item.url,
+            content: item.summaryBullets?.problem ?? "",
+            domains: item.domains,
+            tags: item.tags,
+            publishedAt: item.publishedAt,
+            language: item.language,
+          },
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      // The promoted row now has a stable DB id — save it through the
+      // regular path so the bookmark is consistent across pages.
+      const data = (await res.json()) as { id?: string };
+      if (data.id) {
+        toggleSave(data.id);
+      }
+    } catch {
+      setPromoted((prev) => {
+        const next = new Set(prev);
+        next.delete(`${item.source}::${item.externalId}`);
+        return next;
+      });
     }
   };
 
@@ -315,7 +364,7 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
                 style={{ animationDelay: `${Math.min(index * 60, 480)}ms` }}
               >
                 <FeedCard
-                  item={{ ...item, addedToPlan: savedIds.has(item.id) }}
+                  item={{ ...item, addedToPlan: savedIds.has(item.id) || promoted.has(`${item.source}::${item.externalId}`) }}
                   featured={index === 0 && category === "all" && query === ""}
                   onOpenDetail={handleOpenDetail}
                   onTogglePlan={handleTogglePlan}

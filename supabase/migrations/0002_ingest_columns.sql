@@ -16,7 +16,9 @@ alter table public.feed_items
   add column if not exists trade_off text,
   add column if not exists summarized_at timestamptz,
   add column if not exists summary_model text,
-  add column if not exists summary_version int;
+  add column if not exists summary_version int,
+  add column if not exists ai_score int
+    check (ai_score between 1 and 10);
 
 alter table public.learning_plans
   add column if not exists status text

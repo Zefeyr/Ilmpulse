@@ -25,6 +25,8 @@ export interface ItemSummary {
   checklistSteps: string[];
   domains: string[];
   tags: string[];
+  /** 1-10: novelty + practical usefulness for a junior developer. */
+  aiScore: number;
 }
 
 export function isSummarizerEnabled(): boolean {
@@ -45,7 +47,12 @@ Respond with ONLY a JSON object matching this schema:
   "outcome":   string <= 200 chars,  results, reception, or why it matters,
   "checklist_steps": [4 to 5 strings, each <= 120 chars, actionable study steps ordered from read-summaries to hands-on],
   "domains":   [0-2 strings from: LLMs, Web Dev, DevOps, Computer Vision, Cybersecurity],
-  "tags":      [up to 4 short lowercase tags]
+  "tags":      [up to 4 short lowercase tags],
+  "ai_score":  integer 1-10: how novel and practically useful this item is for a
+               junior developer deciding what to learn next. 9-10 = important new
+               technique or tool worth immediate attention; 5-6 = solid incremental
+               work; 1-2 = niche, duplicated, or marketing. Score honestly — most
+               items fall between 4 and 7.
 }`;
 
 export async function summarizeItem(input: {
@@ -90,6 +97,14 @@ function stripFences(s: string): string {
   return (m ? m[1] : s).trim();
 }
 
+/** Cut to max chars on a word boundary, appending an ellipsis when trimmed. */
+function trimToWord(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
+}
+
 function validate(raw: string): ItemSummary | null {
   let obj: Record<string, unknown>;
   try {
@@ -98,18 +113,22 @@ function validate(raw: string): ItemSummary | null {
     return null;
   }
 
-  const str = (v: unknown, max: number): string | null => {
-    if (typeof v !== "string" || v.length === 0 || v.length > max) return null;
-    return v;
+  // The model occasionally overruns the length caps on long abstracts
+  // (observed: outcome up to ~310 chars). Clamp instead of discarding —
+  // a slightly truncated bullet beats a missing one, and word-boundary
+  // trimming keeps the text readable.
+  const clamp = (v: unknown, max: number): string | null => {
+    if (typeof v !== "string" || v.length === 0) return null;
+    return trimToWord(v, max);
   };
-  const problem = str(obj.problem, 200);
-  const innovation = str(obj.innovation, 200);
-  const outcome = str(obj.outcome, 200);
+  const problem = clamp(obj.problem, 200);
+  const innovation = clamp(obj.innovation, 200);
+  const outcome = clamp(obj.outcome, 200);
   if (!problem || !innovation || !outcome) return null;
 
   const stepsRaw = Array.isArray(obj.checklist_steps) ? obj.checklist_steps : [];
   const steps = stepsRaw
-    .map((s) => str(s, 120))
+    .map((s) => clamp(s, 120))
     .filter((s): s is string => s !== null);
   if (steps.length < 4 || steps.length > 5) return null;
 
@@ -125,5 +144,11 @@ function validate(raw: string): ItemSummary | null {
         .slice(0, 4)
     : [];
 
-  return { problem, innovation, outcome, checklistSteps: steps, domains, tags };
+  const rawScore = obj.ai_score;
+  const aiScore =
+    typeof rawScore === "number" && Number.isInteger(rawScore) && rawScore >= 1 && rawScore <= 10
+      ? rawScore
+      : 5; // neutral default when the score is missing or malformed
+
+  return { problem, innovation, outcome, checklistSteps: steps, domains, tags, aiScore };
 }

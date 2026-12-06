@@ -79,6 +79,7 @@ async function handle(req: Request) {
         (item as RawItem & {
           summary?: { problem: string; innovation: string; outcome: string };
           checklist?: string[];
+          aiScore?: number;
         }).summary = {
           problem: summary.problem,
           innovation: summary.innovation,
@@ -86,6 +87,7 @@ async function handle(req: Request) {
         };
         (item as RawItem & { checklist?: string[] }).checklist =
           summary.checklistSteps;
+        (item as RawItem & { aiScore?: number }).aiScore = summary.aiScore;
         summarized++;
       } else {
         summarizeFailed++;
