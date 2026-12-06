@@ -26,7 +26,6 @@ alter table public.learning_plans
     check (status in ('to_learn', 'in_progress', 'mastered')),
   add column if not exists is_focus boolean not null default false,
   add column if not exists notes text;
-
 create index if not exists feed_items_published_at_idx
   on public.feed_items (published_at desc);
 

@@ -58,17 +58,19 @@ export interface GlossaryTerm {
 
 export type PlanStatus = "to_learn" | "in_progress" | "mastered";
 
-/** UI representation of a learning_plans row (status/notes not in DB yet). */
+/** UI representation of a learning_plans row. */
 export interface LearningPlan {
   id: string;
   feedItemId: string | null;
   topic: string;
   goal: string | null;
-  status: PlanStatus; // not in DB yet — add a status column
-  isFocus: boolean; // "Active Focus" card on dashboard — not in DB yet
+  status: PlanStatus;
+  isFocus: boolean;
   sourceLabel: string; // e.g. "From Tech Radar • AI Paper"
   domains: Domain[];
   tags: string[];
+  /** Markdown scratchpad persisted in learning_plans.notes. */
+  notes?: string | null;
   masteredAt?: string;
   masteredSummary?: string;
   tasks: ChecklistTask[];

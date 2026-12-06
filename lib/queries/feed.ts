@@ -39,14 +39,17 @@ export async function getFeedItems(): Promise<FeedItem[]> {
 
   const rows = await fetchFeedRows();
 
-  if (!rows || rows.length === 0) {
+  // Demo mode: an explicit opt-in env flag restores the mock fixtures so the
+  // UI can be demoed before the first cron ingest lands real rows. Never
+  // show fabricated data in production.
+  if ((!rows || rows.length === 0) && process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
     return MOCK_FEED_ITEMS.map((item) => ({
       ...item,
       publishedLabel: formatRelativeTime(item.publishedAt),
     }));
   }
 
-  return rows.map((row) => ({
+  return (rows ?? []).map((row) => ({
     id: row.id,
     source: SOURCES.includes(row.source as FeedSource)
       ? (row.source as FeedSource)
@@ -81,16 +84,25 @@ export async function getFeedItems(): Promise<FeedItem[]> {
   }));
 }
 
-/** Sidebar digest counts — real counts once items exist, mock fallback otherwise. */
+/** Sidebar digest counts — real counts from the feed, zero when empty. */
 export async function getDigestStats(): Promise<{
   papers: number;
   repos: number;
 }> {
   const items = await getFeedItems();
-  const papers = items.filter((i) => i.kind === "paper").length;
-  const repos = items.filter((i) => i.kind === "repo").length;
-  if (papers + repos === 0) return { papers: 18, repos: 12 };
-  return { papers, repos };
+  return {
+    papers: items.filter((i) => i.kind === "paper").length,
+    repos: items.filter((i) => i.kind === "repo").length,
+  };
+}
+
+/** Items published within the last 24h — dashboard "new signals today". */
+export async function getNewSignalsToday(): Promise<number> {
+  "use cache";
+  const items = await getFeedItems();
+  const cutoff = Date.now() - 24 * 3600 * 1000;
+  return items.filter((i) => new Date(i.publishedAt).getTime() >= cutoff)
+    .length;
 }
 
 /**

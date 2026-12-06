@@ -13,6 +13,7 @@ interface PlanRow {
   status: string | null;
   is_focus: boolean | null;
   feed_item_id: string | null;
+  notes: string | null;
   created_at: string;
   checklist_tasks: {
     id: string;
@@ -28,11 +29,13 @@ const STATUSES: PlanStatus[] = ["to_learn", "in_progress", "mastered"];
 export async function getLearningPlans(): Promise<LearningPlan[]> {
   const rows = await fetchPlanRows();
 
-  if (!rows) {
+  // Demo mode only: signed-out/failed reads return an empty list in
+  // production — never fabricated personal data.
+  if (!rows && process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
     return MOCK_LEARNING_PLANS;
   }
 
-  return rows.map((row): LearningPlan => ({
+  return (rows ?? []).map((row): LearningPlan => ({
     id: row.id,
     feedItemId: row.feed_item_id,
     topic: row.topic,
@@ -46,6 +49,7 @@ export async function getLearningPlans(): Promise<LearningPlan[]> {
     sourceLabel: row.feed_item_id ? "From Tech Radar" : "Custom Topic",
     domains: [],
     tags: [],
+    notes: row.notes,
     tasks: (row.checklist_tasks ?? [])
       .slice()
       .sort((a, b) => a.position - b.position)
@@ -72,7 +76,7 @@ async function fetchPlanRows(): Promise<PlanRow[] | null> {
   const { data, error } = await supabase
     .from("learning_plans")
     .select(
-      `id, topic, goal, status, is_focus, feed_item_id, created_at,
+      `id, topic, goal, status, is_focus, feed_item_id, notes, created_at,
        checklist_tasks ( id, title, notes, is_completed, position )`,
     )
     .eq("user_id", auth.user.id)
@@ -87,7 +91,8 @@ export async function getPlanStats(): Promise<PlanStats> {
   const anonymous =
     plans.length === 0 && (await fetchPlanRows()) === null;
 
-  if (anonymous) {
+  // Demo mode only (see getLearningPlans).
+  if (anonymous && process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
     return MOCK_PLAN_STATS;
   }
 
