@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import ReactMarkdown from "react-markdown";
 
+import { savePlanNotes } from "@/app/actions/plans";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -12,41 +13,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { LearningPlan } from "@/lib/types";
-
-/**
- * Mock notes per plan topic — real notes will live in a notes field/column
- * once the backend adds one (see lib/types.ts flags).
- */
-const MOCK_NOTES: Record<string, string> = {
-  "DeepSeek-R1: Pure RL Reasoning": `## GRPO quick notes
-- Outcome-based RL, no critic model
-- Reward = group-relative advantage
-
-\`\`\`bash
-vllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-7B --port 8000
-\`\`\``,
-  "vllm-project/vllm-v2": `## Quickstart
-\`\`\`bash
-docker compose up -d vllm-prefill vllm-decode
-\`\`\`
-TTFT at 64 concurrency: **< 120ms**`,
-  "Agentic GraphRAG Pipeline": `## Pipeline observations
-- Entity router sends ~30% of queries to graph traversal
-- Multi-hop recall **+38%**, added latency **~180ms**`,
-  "eBPF Zero-Trust Mesh": `## Lab notes
-\`\`\`bash
-uname -r          # needs >= 6.1
-cilium status     # verify sidecarless mesh
-\`\`\``,
-  "DINOv3: 7B Vision Backbone": `## Benchmark notes
-Zero-shot 4K segmentation: **86.4 mIoU**`,
-  "astral-sh/uv-deploy": `## Deterministic build
-\`\`\`dockerfile
-FROM astral-sh/uv-deploy:latest
-COPY uv.lock ./
-RUN uv sync --frozen
-\`\`\``,
-};
 
 export function NotesDrawer({
   plan,
@@ -58,16 +24,34 @@ export function NotesDrawer({
   onOpenChange: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
+  const [, startTransition] = useTransition();
 
-  const value = draft ?? (plan ? (MOCK_NOTES[plan.topic] ?? "") : "");
+  // Database plans carry notes in learning_plans.notes (loaded with the plan);
+  // demo/mock plans have none — the scratchpad starts empty for them.
+  const value = draft ?? plan?.notes ?? "";
+
+  const handleSave = () => {
+    if (!plan) return;
+    const isDbPlan = !plan.id.startsWith("plan-");
+    if (!isDbPlan) {
+      // Demo plan: keep session-only behavior but don't pretend it saved.
+      setSaveState("error");
+      return;
+    }
+    startTransition(async () => {
+      const result = await savePlanNotes(plan.id, draft ?? "");
+      setSaveState(result.ok ? "saved" : "error");
+      if (result.ok) setDraft(null);
+    });
+  };
 
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => {
         setDraft(null);
-        setSaved(false);
+        setSaveState("idle");
         onOpenChange(next);
       }}
     >
@@ -92,7 +76,7 @@ export function NotesDrawer({
             value={value}
             onChange={(e) => {
               setDraft(e.target.value);
-              setSaved(false);
+              setSaveState("idle");
             }}
             rows={10}
             spellCheck={false}
@@ -114,12 +98,14 @@ export function NotesDrawer({
         <div className="border-t border-outline-variant px-6 py-4">
           <Button
             className="w-full"
-            onClick={() => {
-              setDraft(null);
-              setSaved(true);
-            }}
+            disabled={saveState === "saved"}
+            onClick={handleSave}
           >
-            {saved ? "Saved ✓" : "Save Scratchpad"}
+            {saveState === "saved"
+              ? "Saved ✓"
+              : saveState === "error"
+                ? "Sign in to save notes"
+                : "Save Scratchpad"}
           </Button>
         </div>
       </SheetContent>

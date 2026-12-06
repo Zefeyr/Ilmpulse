@@ -114,6 +114,25 @@ export async function toggleTask(
   return { ok: true };
 }
 
+/** Persists the plan's markdown scratchpad notes. */
+export async function savePlanNotes(
+  planId: string,
+  notes: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+
+  const { error } = await supabase
+    .from("learning_plans")
+    .update({ notes: notes.slice(0, 10_000) })
+    .eq("id", planId)
+    .eq("user_id", auth.user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/learn");
+  return { ok: true };
+}
+
 /** Reorders... not needed for MVP — positions are set at creation. */
 export async function deletePlan(planId: string): Promise<ActionResult> {
   const supabase = await createClient();
