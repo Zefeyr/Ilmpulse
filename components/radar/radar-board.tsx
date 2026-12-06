@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, LoaderCircle, Search } from "lucide-react";
 
 import { FeedCard } from "@/components/radar/feed-card";
@@ -9,6 +9,15 @@ import { Input } from "@/components/ui/input";
 import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
 import type { Domain, FeedItem } from "@/lib/types";
+
+type SearchResultItem = Pick<
+  FeedItem,
+  "id" | "source" | "externalId" | "title" | "url" | "summaryBullets" | "domains" | "tags" | "publishedAt"
+> & {
+  starTotal?: string;
+  language?: string;
+  fromSearch: true;
+};
 
 const DOMAIN_FILTERS: readonly (Domain | "All")[] = [
   "All",
@@ -61,6 +70,40 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { savedIds, toggleSave } = useSavedItems();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [webResults, setWebResults] = useState<SearchResultItem[] | null>(null);
+  const [webSearching, setWebSearching] = useState(false);
+  const [webError, setWebError] = useState<string | null>(null);
+
+  // Live web search: when the query is long enough, hit /api/search for
+  // results beyond what's already ingested. Debounced; ephemeral.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 3) {
+      setWebResults(null);
+      setWebError(null);
+      return;
+    }
+    setWebSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        if (!res.ok) {
+          setWebResults(null);
+          setWebError(res.status === 401 ? "Sign in to search beyond your feed." : "Search unavailable.");
+        } else {
+          const data = (await res.json()) as { items?: SearchResultItem[] };
+          setWebResults(data.items ?? []);
+          setWebError(null);
+        }
+      } catch {
+        setWebResults(null);
+        setWebError("Search unavailable.");
+      } finally {
+        setWebSearching(false);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   // Counts respect domain/search but not the selected category tab,
   // so switching tabs never changes the numbers shown on the tabs.
@@ -104,6 +147,33 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
     });
   }, [items, domain, category, sortMode, query]);
 
+  // Merge live web results with feed results, dropping duplicate titles.
+  const merged = useMemo(() => {
+    if (!webResults || webResults.length === 0) return filtered;
+    const norm = (t: string) =>
+      t.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+    const feedKeys = new Set(filtered.map((i) => norm(i.title)));
+    const extras: FeedItem[] = webResults
+      .filter((w) => !feedKeys.has(norm(w.title)))
+      .map((w) => ({
+        id: w.id,
+        source: w.source,
+        externalId: w.externalId,
+        title: w.title,
+        url: w.url,
+        kind: w.source === "arxiv" ? "paper" : w.source === "github" ? "repo" : "architecture",
+        summaryBullets: w.summaryBullets,
+        domains: w.domains,
+        tags: w.tags,
+        publishedAt: w.publishedAt,
+        publishedLabel: "web result",
+        addedToPlan: false,
+        starTotal: w.starTotal,
+        language: w.language,
+      }));
+    return [...filtered, ...extras];
+  }, [filtered, webResults]);
+
   const handleOpenDetail = (item: FeedItem) => {
     setSelected(item);
     setDrawerOpen(true);
@@ -116,8 +186,8 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
     }
   };
 
-  const visible = filtered.slice(0, visibleCount);
-  const hidden = filtered.length - visible.length;
+  const visible = merged.slice(0, visibleCount);
+  const hidden = merged.length - visible.length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -125,7 +195,7 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="font-display text-3xl font-bold">
-              Explore What's Trending in Tech.
+              Explore What&apos;s Trending in Tech.
             </h1>
             <p className="mt-1 text-sm text-on-surface-variant">
               Stay on top of the latest technology developments, emerging innovations, and industry breakthroughs — all in one place.
@@ -223,7 +293,15 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         </div>
       </header>
 
-      {filtered.length === 0 ? (
+      {webSearching && (
+        <p className="text-center text-xs text-on-surface-variant">
+          Searching the web for “{query.trim()}”...
+        </p>
+      )}
+      {webError && (
+        <p className="text-center text-xs text-on-surface-variant">{webError}</p>
+      )}
+      {merged.length === 0 ? (
         <p className="py-16 text-center text-sm text-on-surface-variant">
           No signals match your filters.
         </p>
