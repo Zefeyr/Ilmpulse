@@ -21,23 +21,35 @@ export function NewTopicModal({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onGenerate: (topic: string) => void;
+  onGenerate: (topic: string, steps?: string[]) => void;
 }) {
   const [topic, setTopic] = useState("");
   const [generating, setGenerating] = useState(false);
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     const trimmed = topic.trim();
     if (!trimmed) return;
     setGenerating(true);
-    // Future hook: POST /api/generate-checklist (Member 2's endpoint).
-    // For now, close after a beat to simulate the request lifecycle.
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/generate-checklist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic: trimmed }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = (await res.json()) as { steps: string[] };
+      setGenerating(false);
+      setTopic("");
+      onOpenChange(false);
+      onGenerate(trimmed, data.steps);
+    } catch {
+      // Endpoint unavailable (no API key yet / not signed in): fall back to
+      // the client-side template so the flow still completes.
       setGenerating(false);
       setTopic("");
       onOpenChange(false);
       onGenerate(trimmed);
-    }, 800);
+    }
   };
 
   return (

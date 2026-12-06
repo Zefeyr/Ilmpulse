@@ -60,20 +60,24 @@ const VAULT_EXTRAS: Record<string, string> = {
   dinov3: "Zero-shot segmentation benchmark notes & weights link.",
 };
 
-/** Mock AI checklist template for user-prompted custom topics. */
+/** AI checklist steps when provided; template fallback otherwise. */
 function buildCustomTasks(
   topic: string,
   planId: string,
   startSeq: number,
+  steps?: string[],
 ): ChecklistTask[] {
-  const steps = [
-    `Skim a primer on ${topic} and set a goal`,
-    `Deep-dive the core concepts of ${topic}`,
-    `Build a small hands-on project using ${topic}`,
-    `Write a teach-back summary of ${topic}`,
-  ];
-  return steps.map((title, i) => ({
-    id: `custom-${planId}-${i}`,
+  const resolved =
+    steps && steps.length >= 4
+      ? steps
+      : [
+          `Skim a primer on ${topic} and set a goal`,
+          `Deep-dive the core concepts of ${topic}`,
+          `Build a small hands-on project using ${topic}`,
+          `Write a teach-back summary of ${topic}`,
+        ];
+  return resolved.map((title, i) => ({
+    id: `custom-${planId}-${startSeq + i}`,
     planId,
     title,
     notes: null,
@@ -176,7 +180,7 @@ export function LearningHub({
     ]);
   };
 
-  const addCustomTopic = (topic: string) => {
+  const addCustomTopic = (topic: string, steps?: string[]) => {
     const id = `plan-custom-${++customSeq}`;
     setPlans((prev) => [
       {
@@ -189,7 +193,7 @@ export function LearningHub({
         sourceLabel: "Custom Topic • AI Generated",
         domains: [],
         tags: [],
-        tasks: buildCustomTasks(topic, id, 0),
+        tasks: buildCustomTasks(topic, id, 0, steps),
       },
       ...prev,
     ]);
