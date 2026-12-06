@@ -1,24 +1,122 @@
-// Feed (Tech Radar) queries. Mock-backed until the ingest pipeline lands.
+// Feed (Tech Radar) queries backed by live Supabase data. Falls back to the
+// mock fixtures when the feed_items table is empty (e.g. before the first
+// cron ingest run) so demos and local dev keep working.
+
+import { createClient } from "@supabase/supabase-js";
 
 import { MOCK_FEED_ITEMS } from "@/lib/mocks/data";
-import type { FeedItem } from "@/lib/types";
+import type { FeedItem, FeedItemKind, FeedSource } from "@/lib/types";
+
+const SOURCES: FeedSource[] = ["arxiv", "github", "hackernews"];
+const KINDS: FeedItemKind[] = ["paper", "repo", "architecture"];
+
+interface FeedRow {
+  id: string;
+  source: string;
+  external_id: string;
+  title: string;
+  url: string;
+  kind: string | null;
+  summary_bullets: {
+    problem?: string;
+    innovation?: string;
+    outcome?: string;
+    results?: string;
+  } | null;
+  domains: string[] | null;
+  tags: string[] | null;
+  published_at: string;
+  stars: number | null;
+  star_velocity: string | null;
+  language: string | null;
+  flow_nodes: string[] | null;
+  trade_off: string | null;
+}
 
 export async function getFeedItems(): Promise<FeedItem[]> {
   "use cache";
-  return MOCK_FEED_ITEMS.map((item) => ({
-    ...item,
-    // Computed server-side so client components never call Date.now()
-    // (forbidden during prerendering under Cache Components).
-    publishedLabel: formatRelativeTime(item.publishedAt),
+
+  const rows = await fetchFeedRows();
+
+  if (!rows || rows.length === 0) {
+    return MOCK_FEED_ITEMS.map((item) => ({
+      ...item,
+      publishedLabel: formatRelativeTime(item.publishedAt),
+    }));
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    source: SOURCES.includes(row.source as FeedSource)
+      ? (row.source as FeedSource)
+      : "hackernews",
+    externalId: row.external_id,
+    title: row.title,
+    url: row.url,
+    kind: KINDS.includes(row.kind as FeedItemKind)
+      ? (row.kind as FeedItemKind)
+      : "architecture",
+    summaryBullets: row.summary_bullets
+      ? {
+          problem: row.summary_bullets.problem ?? "",
+          innovation: row.summary_bullets.innovation ?? "",
+          results:
+            row.summary_bullets.outcome ?? row.summary_bullets.results ?? "",
+        }
+      : null,
+    domains: (row.domains ?? []) as FeedItem["domains"],
+    tags: row.tags ?? [],
+    publishedAt: row.published_at,
+    publishedLabel: formatRelativeTime(row.published_at),
+    starVelocity: row.star_velocity ?? undefined,
+    starTotal: row.stars != null ? formatStars(row.stars) : undefined,
+    language: row.language ?? undefined,
+    flowNodes:
+      row.flow_nodes && row.flow_nodes.length === 3
+        ? [row.flow_nodes[0], row.flow_nodes[1], row.flow_nodes[2]]
+        : undefined,
+    tradeOff: row.trade_off ?? undefined,
   }));
 }
 
-/** Sidebar digest counts — mock until ingest exposes aggregates. */
+/** Sidebar digest counts — real counts once items exist, mock fallback otherwise. */
 export async function getDigestStats(): Promise<{
   papers: number;
   repos: number;
 }> {
-  return { papers: 18, repos: 12 };
+  const items = await getFeedItems();
+  const papers = items.filter((i) => i.kind === "paper").length;
+  const repos = items.filter((i) => i.kind === "repo").length;
+  if (papers + repos === 0) return { papers: 18, repos: 12 };
+  return { papers, repos };
+}
+
+/**
+ * Live feed read. feed_items is public-read under RLS, so a cookie-less anon
+ * client is safe; the query runs outside the cached function because the
+ * Supabase client construction must not happen inside "use cache" scope.
+ * Returns null when Supabase is unconfigured (e.g. CI build without env vars).
+ */
+async function fetchFeedRows(): Promise<FeedRow[] | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+
+  const supabase = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await supabase
+    .from("feed_items")
+    .select("*")
+    .order("published_at", { ascending: false })
+    .limit(100);
+  if (error) return null;
+  return (data as FeedRow[]) ?? null;
+}
+
+function formatStars(stars: number): string {
+  if (stars >= 1000) return `${(stars / 1000).toFixed(1)}k`;
+  return String(stars);
 }
 
 function formatRelativeTime(iso: string): string {

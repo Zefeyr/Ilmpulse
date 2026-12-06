@@ -1,0 +1,116 @@
+// Daily ingestion endpoint. Vercel Cron calls it with GET (see vercel.json);
+// manual runs may use POST. Auth: Authorization: Bearer CRON_SECRET.
+//
+// Flow: fetch sources in parallel -> normalize -> summarize (bounded) ->
+// upsert into feed_items. Per-item failures are logged and skipped; the run
+// only 500s if persistence itself failed.
+
+import { NextResponse } from "next/server";
+
+import { fetchArxiv } from "@/lib/ingest/sources/arxiv";
+import { fetchGitHub } from "@/lib/ingest/sources/github";
+import { fetchHackerNews } from "@/lib/ingest/sources/hn";
+import { upsertItems } from "@/lib/ingest/persist";
+import { summarizeItem, SUMMARY_MODEL, SUMMARY_VERSION } from "@/lib/ingest/summarize";
+import type { RawItem } from "@/lib/ingest/types";
+const MAX_SUMMARIES_PER_RUN = 15;
+
+// Request handlers are always dynamic under Cache Components; only the
+// per-function timeout is configurable here.
+export const maxDuration = 60;
+
+function authorize(req: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const header = req.headers.get("authorization") ?? "";
+  return header === `Bearer ${secret}`;
+}
+
+export async function GET(req: Request) {
+  return handle(req);
+}
+
+export async function POST(req: Request) {
+  return handle(req);
+}
+
+async function handle(req: Request) {
+  if (!authorize(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const startedAt = Date.now();
+  const [arxiv, github, hn] = await Promise.all([
+    fetchArxiv(),
+    fetchGitHub(),
+    fetchHackerNews(),
+  ]);
+  const sourceErrors = [...arxiv.errors, ...github.errors, ...hn.errors];
+  const raw: RawItem[] = dedupe([...arxiv.items, ...github.items, ...hn.items]);
+
+  let summarized = 0;
+  let summarizeFailed = 0;
+  const enriched = raw.map((item) => ({ ...item }));
+
+  if (process.env.ILMU_API_KEY) {
+    const pending = enriched
+      .filter((i) => i.content.length > 40)
+      .slice(0, MAX_SUMMARIES_PER_RUN);
+    // Sequential: keeps the model call budget deterministic and avoids
+    // tripping account rate limits.
+    for (const item of pending) {
+      const summary = await summarizeItem(item);
+      if (summary) {
+        item.domains = summary.domains.length ? summary.domains : item.domains;
+        item.tags = summary.tags.length ? summary.tags : item.tags;
+        (item as RawItem & {
+          summary?: { problem: string; innovation: string; outcome: string };
+          checklist?: string[];
+        }).summary = {
+          problem: summary.problem,
+          innovation: summary.innovation,
+          outcome: summary.outcome,
+        };
+        (item as RawItem & { checklist?: string[] }).checklist =
+          summary.checklistSteps;
+        summarized++;
+      } else {
+        summarizeFailed++;
+      }
+    }
+  }
+
+  let upsert;
+  try {
+    upsert = await upsertItems(enriched);
+  } catch (err) {
+    console.error("[ingest] persistence failed:", err);
+    return NextResponse.json(
+      { error: "persistence failed", sourceErrors },
+      { status: 500 },
+    );
+  }
+
+  const body = {
+    fetched: raw.length,
+    ...upsert,
+    summarized,
+    summarizeFailed,
+    summarizer: process.env.ILMU_API_KEY ? SUMMARY_MODEL : "disabled",
+    summaryVersion: SUMMARY_VERSION,
+    sourceErrors,
+    durationMs: Date.now() - startedAt,
+  };
+  console.log("[ingest]", JSON.stringify(body));
+  return NextResponse.json(body);
+}
+
+function dedupe(items: RawItem[]): RawItem[] {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const key = `${i.source}::${i.externalId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
