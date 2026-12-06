@@ -90,6 +90,14 @@ function stripFences(s: string): string {
   return (m ? m[1] : s).trim();
 }
 
+/** Cut to max chars on a word boundary, appending an ellipsis when trimmed. */
+function trimToWord(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
+}
+
 function validate(raw: string): ItemSummary | null {
   let obj: Record<string, unknown>;
   try {
@@ -98,18 +106,22 @@ function validate(raw: string): ItemSummary | null {
     return null;
   }
 
-  const str = (v: unknown, max: number): string | null => {
-    if (typeof v !== "string" || v.length === 0 || v.length > max) return null;
-    return v;
+  // The model occasionally overruns the length caps on long abstracts
+  // (observed: outcome up to ~310 chars). Clamp instead of discarding —
+  // a slightly truncated bullet beats a missing one, and word-boundary
+  // trimming keeps the text readable.
+  const clamp = (v: unknown, max: number): string | null => {
+    if (typeof v !== "string" || v.length === 0) return null;
+    return trimToWord(v, max);
   };
-  const problem = str(obj.problem, 200);
-  const innovation = str(obj.innovation, 200);
-  const outcome = str(obj.outcome, 200);
+  const problem = clamp(obj.problem, 200);
+  const innovation = clamp(obj.innovation, 200);
+  const outcome = clamp(obj.outcome, 200);
   if (!problem || !innovation || !outcome) return null;
 
   const stepsRaw = Array.isArray(obj.checklist_steps) ? obj.checklist_steps : [];
   const steps = stepsRaw
-    .map((s) => str(s, 120))
+    .map((s) => clamp(s, 120))
     .filter((s): s is string => s !== null);
   if (steps.length < 4 || steps.length > 5) return null;
 
