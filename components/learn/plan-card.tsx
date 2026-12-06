@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import {
+  ChevronDown,
   Code,
+  ExternalLink,
   FileText,
   SquarePen,
 } from "lucide-react";
@@ -19,16 +22,22 @@ const STATUS_DOT: Record<LearningPlan["status"], string> = {
 
 export function PlanCard({
   plan,
+  sourceRef,
   onToggleTask,
   onOpenNotes,
 }: {
   plan: LearningPlan;
+  sourceRef?: { title: string; url: string };
   onToggleTask: (planId: string, taskId: string) => void;
   onOpenNotes: (plan: LearningPlan) => void;
 }) {
   const tasks = plan.tasks;
   const done = tasks.filter((t) => t.isCompleted).length;
   const pct = tasks.length === 0 ? 100 : Math.round((done / tasks.length) * 100);
+  const nextTask = tasks.find((t) => !t.isCompleted);
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = tasks.length > 4;
+  const visibleTasks = expanded || !collapsible ? tasks : tasks.slice(0, 3);
 
   if (plan.status === "mastered") {
     return <MasteredCard plan={plan} />;
@@ -93,21 +102,61 @@ export function PlanCard({
       </div>
 
       {tasks.length > 0 && (
-        <ul className="flex flex-col gap-1.5">
-          {tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              onToggle={() => onToggleTask(plan.id, task.id)}
-            />
-          ))}
-        </ul>
+        <div className="flex flex-col gap-1.5">
+          <ul className="flex flex-col gap-1.5">
+            {visibleTasks.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                onToggle={() => onToggleTask(plan.id, task.id)}
+              />
+            ))}
+          </ul>
+          {collapsible && (
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-expanded={expanded}
+              className="flex w-fit items-center gap-1 text-xs font-medium text-secondary hover:underline"
+            >
+              <ChevronDown
+                size={13}
+                className={cn(
+                  "transition-transform duration-200",
+                  expanded && "rotate-180",
+                )}
+              />
+              {expanded
+                ? "Show less"
+                : `Show all ${tasks.length} steps (${tasks.length - 3} more)`}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!expanded && nextTask && collapsible && (
+        <p className="text-xs text-on-surface-variant">
+          <span className="font-semibold text-primary">Next:</span>{" "}
+          {nextTask.title}
+        </p>
       )}
 
       {plan.masteredSummary && (
         <p className="text-xs leading-relaxed text-on-surface-variant">
           {plan.masteredSummary}
         </p>
+      )}
+
+      {sourceRef && (
+        <a
+          href={sourceRef.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-fit items-center gap-1.5 text-xs font-medium text-secondary hover:underline"
+        >
+          <ExternalLink size={12} />
+          Source: {sourceRef.title}
+        </a>
       )}
 
       <footer className="mt-auto flex items-center justify-between pt-1">

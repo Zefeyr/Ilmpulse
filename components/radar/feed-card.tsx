@@ -5,6 +5,7 @@ import {
   BookmarkCheck,
   Clock,
   ExternalLink,
+  Flame,
   Star,
   Users,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import {
   KIND_OF,
   SOURCE_LABEL,
 } from "@/components/radar/kind-meta";
+import { isFresh, isHot } from "@/components/radar/radar-board";
 import { cn } from "@/lib/utils";
 import type { FeedItem } from "@/lib/types";
 
@@ -51,6 +53,17 @@ export function FeedCard({
         >
           <meta.icon size={14} />
           {meta.label}
+          {isHot(item) && (
+            <span className="flex items-center gap-0.5 rounded-full bg-error/15 px-1.5 py-0.5 text-[10px] font-semibold text-error">
+              <Flame size={10} />
+              Hot
+            </span>
+          )}
+          {isFresh(item) && (
+            <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+              NEW
+            </span>
+          )}
         </span>
         <button
           type="button"
@@ -87,7 +100,7 @@ export function FeedCard({
 
       <TagRow item={item} />
 
-      <footer className="mt-auto flex flex-col gap-3">
+      <footer className="mt-auto flex items-center justify-between gap-3">
         <StatRow item={item} />
         <PlanButton
           added={item.addedToPlan ?? false}
@@ -193,11 +206,16 @@ function StatRow({ item }: { item: FeedItem }) {
     <div className="flex items-center gap-4 text-xs text-on-surface-variant">
       {item.planAdds !== undefined && (
         <span
-          className="flex items-center gap-1"
-          title={`${item.planAdds} people added this to their learning plan`}
+          className={cn(
+            "flex items-center gap-1",
+            item.planAdds >= 60
+              ? "font-semibold text-primary"
+              : "text-on-surface-variant",
+          )}
+          title={`${item.planAdds} people saved this`}
         >
           <Users size={13} />
-          {item.planAdds} planning
+          {item.planAdds} saved
         </span>
       )}
       <span
@@ -220,26 +238,19 @@ function PlanButton({
 }) {
   return (
     <Button
-      variant={added ? "outline" : "default"}
-      size="sm"
+      variant={added ? "outline" : "ghost"}
+      size="icon"
       onClick={onClick}
+      aria-pressed={added}
+      aria-label={added ? "Saved" : "Save News"}
+      title={added ? "Saved" : "Save News"}
       className={cn(
-        "w-full gap-2",
+        "h-8 w-8 shrink-0",
         added &&
           "border-primary bg-surface-container-high text-primary hover:bg-surface-container-high/80 hover:text-primary",
       )}
     >
-      {added ? (
-        <>
-          <BookmarkCheck size={15} />
-          In Learning Plan
-        </>
-      ) : (
-        <>
-          <Bookmark size={15} />
-          Add to Learning Plan
-        </>
-      )}
+      {added ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
     </Button>
   );
 }

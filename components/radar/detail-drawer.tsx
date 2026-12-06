@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Sparkles } from "lucide-react";
+import { Bookmark, BookmarkCheck, ExternalLink, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -95,7 +95,7 @@ export function DetailDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex flex-col gap-5 px-6 py-5">
+        <div className="flex flex-col gap-5 px-4 py-5 sm:px-6">
           {bullets ? (
             <section className="flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container px-4 py-3">
               <h3 className="text-sm font-semibold text-on-surface">
@@ -145,24 +145,31 @@ export function DetailDrawer({
             </section>
           )}
 
-          <Button
-            className="mt-auto w-full gap-2"
-            onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}
-          >
-            <ExternalLink size={15} />
-            Open Original Source
-          </Button>
-          <Button
-            variant={item.addedToPlan ? "outline" : "default"}
-            className={cn(
-              "w-full gap-2",
-              item.addedToPlan &&
-                "border-primary bg-surface-container-high text-primary hover:bg-surface-container-high/80 hover:text-primary",
-            )}
-            onClick={() => onTogglePlan(item)}
-          >
-            {item.addedToPlan ? "In Learning Plan" : "Add to Learning Plan"}
-          </Button>
+          <div className="mt-auto flex items-center gap-2">
+            <Button className="flex-1 gap-2" onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}>
+              <ExternalLink size={15} />
+              Open Original Source
+            </Button>
+            <Button
+              variant={item.addedToPlan ? "outline" : "ghost"}
+              size="icon"
+              aria-pressed={item.addedToPlan}
+              aria-label={item.addedToPlan ? "Saved" : "Save News"}
+              title={item.addedToPlan ? "Saved" : "Save News"}
+              className={cn(
+                "h-9 w-9 shrink-0",
+                item.addedToPlan &&
+                  "border-primary bg-surface-container-high text-primary hover:bg-surface-container-high/80 hover:text-primary",
+              )}
+              onClick={() => onTogglePlan(item)}
+            >
+              {item.addedToPlan ? (
+                <BookmarkCheck size={16} />
+              ) : (
+                <Bookmark size={16} />
+              )}
+            </Button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

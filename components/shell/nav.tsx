@@ -18,8 +18,8 @@ import { UserMenu } from "@/components/shell/user-menu";
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Radar Feed", href: "/radar", icon: Radio },
-  { label: "Learning Plan", href: "/learn", icon: BookOpenText, badge: true },
+  { label: "Tech Radar", href: "/radar", icon: Radio },
+  { label: "Learning Hub", href: "/learn", icon: BookOpenText, badge: true },
   { label: "Archived", href: "/archived", icon: Inbox },
   { label: "Settings", href: "/settings", icon: Settings },
 ] as const;

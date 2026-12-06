@@ -3,6 +3,7 @@
 // can be verified against the designs pixel-for-pixel.
 
 import type {
+  Domain,
   FeedItem,
   LearningPlan,
   PlanStats,
@@ -299,3 +300,86 @@ export const MOCK_PLAN_STATS: PlanStats = {
   weeklyStepsDone: 16,
   weeklyStepsTotal: 19,
 };
+
+/**
+ * Suggested learning plan catalog — matched client-side against the domains
+ * of items saved from the Tech Radar. Mock until the AI suggestion endpoint
+ * lands; the roadmap steps preview what /api/generate-plan will return.
+ */
+export interface PlanSuggestion {
+  id: string;
+  topic: string;
+  /** Domain this suggestion is keyed to (matched against saved items). */
+  domain: Domain;
+  reason: string;
+  sourceLabel: string;
+  roadmap: string[];
+}
+
+export const PLAN_SUGGESTIONS: PlanSuggestion[] = [
+  {
+    id: "sugg-prompt-eng",
+    topic: "Prompt Engineering Roadmap",
+    domain: "LLMs",
+    reason: "Based on the LLM papers you saved",
+    sourceLabel: "Suggested • #LLMs interest",
+    roadmap: [
+      "Learn zero-shot vs few-shot prompting patterns",
+      "Practice chain-of-thought & ReAct loops",
+      "Build a structured-output prompt library",
+      "Benchmark and iterate on eval sets",
+    ],
+  },
+  {
+    id: "sugg-zero-trust",
+    topic: "Zero-Trust Deployment Roadmap",
+    domain: "DevOps",
+    reason: "Based on the DevOps repos you saved",
+    sourceLabel: "Suggested • #DevOps interest",
+    roadmap: [
+      "Map service identity with mTLS fundamentals",
+      "Configure eBPF-based network policies",
+      "Harden a staging cluster end to end",
+      "Run an authorization-bypass audit",
+    ],
+  },
+  {
+    id: "sugg-seccode",
+    topic: "LLM Code Security Fundamentals",
+    domain: "Cybersecurity",
+    reason: "Based on the security signals you saved",
+    sourceLabel: "Suggested • #Cybersecurity interest",
+    roadmap: [
+      "Study the OWASP LLM top-10 classes",
+      "Set up taint-graph analysis on sample code",
+      "Fuzz generated API endpoints locally",
+      "Write an audit report for one real project",
+    ],
+  },
+  {
+    id: "sugg-vision",
+    topic: "Modern Vision Transformers Roadmap",
+    domain: "Computer Vision",
+    reason: "Based on the vision papers you saved",
+    sourceLabel: "Suggested • #ComputerVision interest",
+    roadmap: [
+      "Read the ViT patch-embedding primer",
+      "Reproduce a zero-shot segmentation demo",
+      "Fine-tune on a small custom dataset",
+      "Compare mIoU against a CNN baseline",
+    ],
+  },
+  {
+    id: "sugg-webdev",
+    topic: "Edge-First Web Architecture Roadmap",
+    domain: "Web Dev",
+    reason: "Based on the web dev repos you saved",
+    sourceLabel: "Suggested • #WebDev interest",
+    roadmap: [
+      "Learn streaming SSR route patterns",
+      "Add typed search-param validation",
+      "Deploy an edge-rendered demo app",
+      "Profile and tune TTFT end to end",
+    ],
+  },
+];
