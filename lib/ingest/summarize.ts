@@ -25,6 +25,8 @@ export interface ItemSummary {
   checklistSteps: string[];
   domains: string[];
   tags: string[];
+  /** 1-10: novelty + practical usefulness for a junior developer. */
+  aiScore: number;
 }
 
 export function isSummarizerEnabled(): boolean {
@@ -45,7 +47,12 @@ Respond with ONLY a JSON object matching this schema:
   "outcome":   string <= 200 chars,  results, reception, or why it matters,
   "checklist_steps": [4 to 5 strings, each <= 120 chars, actionable study steps ordered from read-summaries to hands-on],
   "domains":   [0-2 strings from: LLMs, Web Dev, DevOps, Computer Vision, Cybersecurity],
-  "tags":      [up to 4 short lowercase tags]
+  "tags":      [up to 4 short lowercase tags],
+  "ai_score":  integer 1-10: how novel and practically useful this item is for a
+               junior developer deciding what to learn next. 9-10 = important new
+               technique or tool worth immediate attention; 5-6 = solid incremental
+               work; 1-2 = niche, duplicated, or marketing. Score honestly — most
+               items fall between 4 and 7.
 }`;
 
 export async function summarizeItem(input: {
@@ -137,5 +144,11 @@ function validate(raw: string): ItemSummary | null {
         .slice(0, 4)
     : [];
 
-  return { problem, innovation, outcome, checklistSteps: steps, domains, tags };
+  const rawScore = obj.ai_score;
+  const aiScore =
+    typeof rawScore === "number" && Number.isInteger(rawScore) && rawScore >= 1 && rawScore <= 10
+      ? rawScore
+      : 5; // neutral default when the score is missing or malformed
+
+  return { problem, innovation, outcome, checklistSteps: steps, domains, tags, aiScore };
 }

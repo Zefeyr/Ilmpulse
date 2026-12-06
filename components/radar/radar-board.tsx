@@ -140,6 +140,11 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
 
     return [...list].sort((a, b) => {
       if (sortMode === "popular") {
+        // AI relevance score drives "popular" when present (summarized
+        // items); unscored items fall back to 0 so they sink naturally.
+        const scoreOf = (i: FeedItem) => i.aiScore ?? 0;
+        const diff = scoreOf(b) - scoreOf(a);
+        if (diff !== 0) return diff;
         return (b.planAdds ?? 0) - (a.planAdds ?? 0);
       }
       return (
