@@ -46,11 +46,11 @@ export function NewTopicModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-display text-on-surface">
             <Sparkles size={18} className="text-primary" />
-            Generate Learning Plan
+            Generate Learning Roadmap
           </DialogTitle>
           <DialogDescription className="text-on-surface-variant">
             Enter a paper, repo, or concept. Ilmpulse auto-generates a 4-step
-            study checklist.
+            study checklist and adds it to your board.
           </DialogDescription>
         </DialogHeader>
         <Input

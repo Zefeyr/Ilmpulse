@@ -41,7 +41,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
   return (
     <SidebarCollapseContext.Provider value={collapsed}>
       <aside
-        className={`group/sidebar sticky top-14 flex h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r border-outline-variant bg-surface-container-lowest transition-[width] duration-300 ease-out ${
+        className={`group/sidebar sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r border-outline-variant bg-surface-container-lowest transition-[width] duration-300 ease-out md:flex ${
           collapsed ? "w-14 px-2 py-5" : "w-56 px-3 py-5"
         }`}
       >

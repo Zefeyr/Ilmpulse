@@ -3,18 +3,30 @@
 import { useMemo, useState } from "react";
 import {
   BookMarked,
+  ExternalLink,
+  Inbox,
   Plus,
   Verified,
   FolderKanban,
 } from "lucide-react";
 
+import { DetailDrawer } from "@/components/radar/detail-drawer";
 import { NewTopicModal } from "@/components/learn/new-topic-modal";
 import { NotesDrawer } from "@/components/learn/notes-drawer";
 import { PlanCard } from "@/components/learn/plan-card";
+import { SuggestedPlans } from "@/components/learn/suggested-plans";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
+import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
-import type { ChecklistTask, LearningPlan, PlanStats } from "@/lib/types";
+import type {
+  ChecklistTask,
+  FeedItem,
+  LearningPlan,
+  PlanStats,
+} from "@/lib/types";
+import type { PlanSuggestion } from "@/lib/mocks/data";
 
 const KANBAN_COLUMNS = [
   { status: "to_learn", label: "To Learn", dot: "bg-outline" },
@@ -41,50 +53,72 @@ function deriveStatus(
   return "in_progress";
 }
 
-interface VaultEntry {
-  tag: string;
-  savedAt: string;
-  title: string;
-  description: string;
-  action: string;
-}
+/** Notes/snippet extras for vault items that have richer material saved. */
+const VAULT_EXTRAS: Record<string, string> = {
+  "deepseek-r1": "Includes 2 markdown notes & GRPO reward snippet.",
+  "vllm-project/vllm-v2": "Docker Compose quickstart & RDMA KV-cache flags.",
+  dinov3: "Zero-shot segmentation benchmark notes & weights link.",
+};
 
-const MOCK_VAULT: VaultEntry[] = [
-  {
-    tag: "#LLMs",
-    savedAt: "Dec 2",
-    title: "DeepSeek-R1 paper",
-    description: "Includes 2 markdown notes & GRPO reward snippet.",
-    action: "Open Markdown Note",
-  },
-  {
-    tag: "#DevOps",
-    savedAt: "Dec 1",
-    title: "vllm-project/vllm-v2",
-    description: "Docker Compose quickstart & RDMA KV-cache flags.",
-    action: "Open Code Snippet",
-  },
-  {
-    tag: "#Vision",
-    savedAt: "Nov 30",
-    title: "DINOv3",
-    description: "Zero-shot segmentation benchmark notes & weights link.",
-    action: "Open Markdown Note",
-  },
-];
+/** Mock AI checklist template for user-prompted custom topics. */
+function buildCustomTasks(
+  topic: string,
+  planId: string,
+  startSeq: number,
+): ChecklistTask[] {
+  const steps = [
+    `Skim a primer on ${topic} and set a goal`,
+    `Deep-dive the core concepts of ${topic}`,
+    `Build a small hands-on project using ${topic}`,
+    `Write a teach-back summary of ${topic}`,
+  ];
+  return steps.map((title, i) => ({
+    id: `custom-${planId}-${i}`,
+    planId,
+    title,
+    notes: null,
+    isCompleted: false,
+    position: startSeq + i,
+  }));
+}
 
 export function LearningHub({
   plans: initialPlans,
   stats,
+  feedItems,
 }: {
   plans: LearningPlan[];
   stats: PlanStats;
+  feedItems: FeedItem[];
 }) {
+  const { savedIds, savedItems, toggleSave } = useSavedItems();
   const [plans, setPlans] = useState(initialPlans);
   const [notesPlan, setNotesPlan] = useState<LearningPlan | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [newTopic, setNewTopic] = useState<string | null>(null);
+  const [vaultItem, setVaultItem] = useState<FeedItem | null>(null);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [tab, setTab] = useState("board");
+  const [flashColumn, setFlashColumn] = useState<
+    LearningPlan["status"] | null
+  >(null);
+  let customSeq = initialPlans.length;
+
+  const flash = (status: LearningPlan["status"]) => {
+    setTab("board");
+    setFlashColumn(status);
+    window.setTimeout(() => setFlashColumn(null), 1600);
+  };
+
+  const itemsById = useMemo(
+    () => new Map(feedItems.map((item) => [item.id, item])),
+    [feedItems],
+  );
+
+  const sourceRefFor = (plan: LearningPlan) => {
+    const item = plan.feedItemId ? itemsById.get(plan.feedItemId) : undefined;
+    return item ? { title: item.title, url: item.url } : undefined;
+  };
 
   const toggleTask = (planId: string, taskId: string) => {
     setPlans((prev) =>
@@ -111,6 +145,56 @@ export function LearningHub({
     setNotesOpen(true);
   };
 
+  const openVaultItem = (item: FeedItem) => {
+    setVaultItem(item);
+    setVaultOpen(true);
+  };
+  const startSuggestedPlan = (suggestion: PlanSuggestion) => {
+    const id = `plan-sugg-${suggestion.id}`;
+    if (plans.some((p) => p.id === id)) return;
+    setPlans((prev) => [
+      {
+        id,
+        feedItemId: null,
+        topic: suggestion.topic,
+        goal: suggestion.reason,
+        status: "to_learn",
+        isFocus: false,
+        sourceLabel: suggestion.sourceLabel,
+        domains: [suggestion.domain],
+        tags: [suggestion.domain],
+        tasks: suggestion.roadmap.map((title, i) => ({
+          id: `${id}-task-${i}`,
+          planId: id,
+          title,
+          notes: null,
+          isCompleted: false,
+          position: i,
+        })),
+      },
+      ...prev,
+    ]);
+  };
+
+  const addCustomTopic = (topic: string) => {
+    const id = `plan-custom-${++customSeq}`;
+    setPlans((prev) => [
+      {
+        id,
+        feedItemId: null,
+        topic,
+        goal: null,
+        status: "to_learn",
+        isFocus: false,
+        sourceLabel: "Custom Topic • AI Generated",
+        domains: [],
+        tags: [],
+        tasks: buildCustomTasks(topic, id, 0),
+      },
+      ...prev,
+    ]);
+  };
+
   const byStatus = useMemo(() => {
     const grouped: Record<string, LearningPlan[]> = {
       to_learn: [],
@@ -120,6 +204,32 @@ export function LearningHub({
     for (const plan of plans) grouped[plan.status].push(plan);
     return grouped;
   }, [plans]);
+
+  // Topics mastered + weekly completion derive from live board state so the
+  // tiles react immediately; streak needs completed-task history that only
+  // exists once the backend lands, so it stays on the mock for now.
+  const liveStats = useMemo(() => {
+    const active = [...byStatus.to_learn, ...byStatus.in_progress];
+    const stepsTotal = active.reduce((sum, p) => sum + p.tasks.length, 0);
+    const stepsDone = active.reduce(
+      (sum, p) => sum + p.tasks.filter((t) => t.isCompleted).length,
+      0,
+    );
+    return {
+      topicsMastered:
+        stats.topicsMastered - (initialPlans.filter((p) => p.status === "mastered").length) + byStatus.mastered.length,
+      stepsDone,
+      stepsTotal,
+      weeklyCompletionPct:
+        stepsTotal === 0 ? 0 : Math.round((stepsDone / stepsTotal) * 100),
+    };
+  }, [byStatus, stats.topicsMastered, initialPlans]);
+
+  const startNextPlan = () => {
+    const next = byStatus.to_learn[0];
+    if (!next || next.tasks.length === 0) return;
+    toggleTask(next.id, next.tasks[0].id);
+  };
 
   const weekBars = [0.4, 0.7, 1, 0.6, 0.9, 1, 0.5];
 
@@ -131,14 +241,9 @@ export function LearningHub({
             Personal Learning Hub
           </h1>
           <p className="mt-1 text-sm text-on-surface-variant">
-            Turn saved papers, repos, and architectures into structured
-            execution plans.
+            Turn saved tech signals into structured learning roadmaps.
           </p>
         </div>
-        <Button className="gap-2" onClick={() => setModalOpen(true)}>
-          <Plus size={16} />
-          Add Custom Topic
-        </Button>
       </header>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -146,12 +251,14 @@ export function LearningHub({
           <StatTile
             icon={<Verified size={18} className="text-primary" />}
             label="Topics Mastered"
-            value={`${stats.topicsMastered} Topics`}
+            value={`${liveStats.topicsMastered} Topics`}
+            hint="Click to view your mastered topics"
+            onClick={() => flash("mastered")}
           />
         </div>
         <div className="anim-enter" style={{ animationDelay: "140ms" }}>
         <StatTile
-          icon={<span className="flex items-end gap-0.5">
+          icon={<span className="flex items-end gap-0.5" title="Tasks completed per day this week">
             {weekBars.map((h, i) => (
               <span
                 key={i}
@@ -163,124 +270,230 @@ export function LearningHub({
           label="Learning Streak"
           value={`${stats.streakDays} Days`}
           valueClassName="text-primary"
+          hint="Consecutive days with at least one completed step (demo data)"
         />
         </div>
         <div className="anim-enter" style={{ animationDelay: "200ms" }}>
         <StatTile
           icon={
             <span className="font-mono text-xs text-secondary">
-              {stats.weeklyStepsDone}/{stats.weeklyStepsTotal}
+              {liveStats.stepsDone}/{liveStats.stepsTotal}
             </span>
           }
           label="Weekly Completion"
-          value={`${stats.weeklyCompletionPct}%`}
+          value={`${liveStats.weeklyCompletionPct}%`}
           valueClassName="text-secondary"
+          hint="Click to view plans in progress"
+          onClick={() => flash("in_progress")}
         >
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-highest">
             <div
               className="h-full rounded-full bg-secondary"
-              style={{ width: `${stats.weeklyCompletionPct}%` }}
+              style={{ width: `${liveStats.weeklyCompletionPct}%` }}
             />
           </div>
         </StatTile>
         </div>
       </div>
 
-      <Tabs defaultValue="board">
-        <TabsList className="h-auto w-fit gap-1 rounded-none border-b border-outline-variant bg-transparent p-0">
-          <TabsTrigger
-            value="board"
-            className="gap-2 rounded-t-md rounded-none border border-b-0 px-4 py-2 data-[state=active]:border-secondary data-[state=active]:bg-secondary-container/30 data-[state=active]:text-secondary data-[state=inactive]:border-outline-variant data-[state=inactive]:bg-surface-container-low data-[state=inactive]:text-on-surface-variant"
-          >
-            <FolderKanban size={15} />
-            Active Learning Board
-          </TabsTrigger>
-          <TabsTrigger
-            value="vault"
-            className="gap-2 rounded-t-md rounded-none border border-b-0 px-4 py-2 data-[state=active]:border-secondary data-[state=active]:bg-secondary-container/30 data-[state=active]:text-secondary data-[state=inactive]:border-outline-variant data-[state=inactive]:bg-surface-container-low data-[state=inactive]:text-on-surface-variant"
-          >
-            <BookMarked size={15} />
-            Resource Vault
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={tab} onValueChange={setTab}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <TabsList className="h-auto w-fit gap-2 rounded-none border-none bg-transparent p-0">
+            <TabsTrigger
+              value="board"
+              className="gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors duration-200 data-[state=active]:border-primary/60 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=inactive]:border-outline-variant data-[state=inactive]:bg-surface-container-low data-[state=inactive]:text-on-surface-variant data-[state=inactive]:hover:border-outline data-[state=inactive]:hover:text-on-surface"
+            >
+              <FolderKanban size={14} />
+              Active Learning Board
+            </TabsTrigger>
+            <TabsTrigger
+              value="vault"
+              className="gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors duration-200 data-[state=active]:border-primary/60 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=inactive]:border-outline-variant data-[state=inactive]:bg-surface-container-low data-[state=inactive]:text-on-surface-variant data-[state=inactive]:hover:border-outline data-[state=inactive]:hover:text-on-surface"
+            >
+              <BookMarked size={14} />
+              Resource Vault
+            </TabsTrigger>
+          </TabsList>
+          {tab === "board" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary/60 hover:text-primary"
+              onClick={() => setModalOpen(true)}
+            >
+              <Plus size={14} />
+              Add Custom Topic
+            </Button>
+          )}
+        </div>
 
-        <TabsContent value="board" className="mt-5">
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            {KANBAN_COLUMNS.map((col, i) => (
-              <section
-                key={col.status}
-                className="anim-enter flex flex-col gap-3"
-                style={{ animationDelay: `${240 + i * 80}ms` }}
-              >
-                <div className="flex items-center gap-2">
-                  <span className={cn("h-2.5 w-2.5 rounded-full", col.dot)} />
-                  <h2 className="font-display text-sm font-bold text-on-surface">
-                    {col.label}
-                  </h2>
-                  <span className="rounded-full bg-surface-container-high px-2 py-0.5 font-mono text-xs text-on-surface-variant">
-                    {byStatus[col.status].length}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-4 rounded-md bg-surface-container-low p-3">
-                  {byStatus[col.status].length === 0 && (
-                    <p className="py-6 text-center text-xs text-muted-foreground">
-                      Nothing here yet.
-                    </p>
+        <TabsContent value="board" className="mt-5 flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {KANBAN_COLUMNS.map((col, i) => {
+              const columnPlans = byStatus[col.status];
+              const stepsDone = columnPlans.reduce(
+                (sum, p) => sum + p.tasks.filter((t) => t.isCompleted).length,
+                0,
+              );
+              const stepsTotal = columnPlans.reduce(
+                (sum, p) => sum + p.tasks.length,
+                0,
+              );
+              return (
+                <section
+                  key={col.status}
+                  className={cn(
+                    "anim-enter flex flex-col gap-3 rounded-md transition-shadow duration-500",
+                    flashColumn === col.status && "ring-1 ring-primary",
                   )}
-                  {byStatus[col.status].map((plan) => (
-                    <PlanCard
-                      key={plan.id}
-                      plan={plan}
-                      onToggleTask={toggleTask}
-                      onOpenNotes={openNotes}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
+                  style={{ animationDelay: `${240 + i * 80}ms` }}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className={cn("h-2.5 w-2.5 rounded-full", col.dot)} />
+                    <h2 className="font-display text-sm font-bold text-on-surface">
+                      {col.label}
+                    </h2>
+                    <span className="rounded-full bg-surface-container-high px-2 py-0.5 font-mono text-xs text-on-surface-variant">
+                      {columnPlans.length}
+                    </span>
+                    {col.status === "to_learn" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="ml-auto h-7 gap-1 px-2 text-xs text-secondary hover:bg-secondary-container/20 hover:text-secondary"
+                        disabled={columnPlans.length === 0}
+                        onClick={startNextPlan}
+                      >
+                        Start next
+                      </Button>
+                    )}
+                    {col.status === "in_progress" && stepsTotal > 0 && (
+                      <span className="ml-auto font-mono text-[11px] text-on-surface-variant">
+                        {stepsDone}/{stepsTotal} steps done
+                      </span>
+                    )}
+                    {col.status === "mastered" && columnPlans.length > 0 && (
+                      <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-primary">
+                        <Verified size={12} />
+                        nice work
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-4 rounded-md bg-surface-container-low p-3">
+                    {columnPlans.length === 0 && (
+                      <p className="py-6 text-center text-xs text-muted-foreground">
+                        Nothing here yet.
+                      </p>
+                    )}
+                    {columnPlans.map((plan) => (
+                      <PlanCard
+                        key={plan.id}
+                        plan={plan}
+                        sourceRef={sourceRefFor(plan)}
+                        onToggleTask={toggleTask}
+                        onOpenNotes={openNotes}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </TabsContent>
 
-        <TabsContent value="vault" className="mt-5">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {MOCK_VAULT.map((entry) => (
-              <article
-                key={entry.title}
-                className="card-glow-blue flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-5 transition-colors duration-300 hover:border-outline"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-surface-container-high px-2 py-0.5 font-mono text-xs text-primary">
-                    {entry.tag}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Saved {entry.savedAt}
-                  </span>
-                </div>
-                <h3 className="font-display text-base font-bold text-on-surface">
-                  {entry.title}
-                </h3>
-                <p className="text-xs text-on-surface-variant">
-                  {entry.description}
+        <TabsContent value="vault" className="mt-5 flex flex-col gap-8">
+          <SuggestedPlans onStart={startSuggestedPlan} />
+
+          <section className="flex flex-col gap-4">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
+              <BookMarked size={18} className="text-secondary" />
+              Saved Articles &amp; Repos
+              <span className="text-xs font-medium text-on-surface-variant">
+                {savedItems.length} saved from Tech Radar
+              </span>
+            </h2>
+            {savedItems.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-outline-variant bg-surface-container-low px-6 py-12 text-center">
+                <Inbox size={24} className="text-on-surface-variant" />
+                <p className="text-sm font-medium text-on-surface">
+                  Your vault is empty
                 </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-auto w-fit border-outline-variant bg-transparent text-secondary hover:bg-surface-container-high hover:text-secondary"
-                >
-                  {entry.action}
-                </Button>
-              </article>
-            ))}
-          </div>
+                <p className="max-w-sm text-xs text-on-surface-variant">
+                  Save papers, repos, and news from the Tech Radar and they
+                  will appear here — your saves also power the suggested
+                  learning plans above.
+                </p>
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {savedItems.map((item) => {
+                  const kind = KIND_OF[item.source];
+                  const meta = KIND_META[kind];
+                  return (
+                    <article
+                      key={item.id}
+                      className="card-glow-blue flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-5 transition-colors duration-300 hover:border-outline"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={cn(
+                            "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                            meta.chip,
+                          )}
+                        >
+                          <meta.icon size={11} />
+                          {meta.label}
+                        </span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {SOURCE_LABEL[item.source]}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openVaultItem(item)}
+                        className="text-left font-display text-base font-bold text-on-surface hover:underline"
+                        aria-label={`Open AI breakdown for ${item.title}`}
+                      >
+                        {item.title}
+                      </button>
+                      <p className="text-xs text-on-surface-variant">
+                        {VAULT_EXTRAS[item.externalId] ??
+                          item.domains.map((d) => `#${d}`).join(" ")}
+                      </p>
+                      <div className="mt-auto flex items-center gap-2 pt-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1.5 border-outline-variant bg-transparent px-2 text-xs text-secondary hover:bg-surface-container-high hover:text-secondary"
+                          onClick={() => openVaultItem(item)}
+                        >
+                          <ExternalLink size={12} />
+                          View AI Breakdown
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1.5 border-outline-variant bg-transparent px-2 text-xs text-on-surface-variant hover:border-error/60 hover:text-error"
+                          onClick={() => toggleSave(item.id)}
+                        >
+                          Unsave
+                        </Button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </TabsContent>
       </Tabs>
 
-      {newTopic && (
-        <p className="rounded-md border border-primary/40 bg-primary/10 px-4 py-2 text-xs text-primary">
-          Checklist generation for “{newTopic}” will be wired to
-          /api/generate-checklist once the AI endpoint lands.
-        </p>
-      )}
+      <DetailDrawer
+        item={vaultItem ? { ...vaultItem, addedToPlan: true } : null}
+        open={vaultOpen}
+        onOpenChange={setVaultOpen}
+        onTogglePlan={(item) => toggleSave(item.id)}
+      />
 
       <NotesDrawer
         plan={notesPlan}
@@ -290,7 +503,7 @@ export function LearningHub({
       <NewTopicModal
         open={modalOpen}
         onOpenChange={setModalOpen}
-        onGenerate={(topic) => setNewTopic(topic)}
+        onGenerate={addCustomTopic}
       />
     </div>
   );
@@ -301,16 +514,26 @@ function StatTile({
   label,
   value,
   valueClassName,
+  hint,
+  onClick,
   children,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   valueClassName?: string;
+  hint?: string;
+  onClick?: () => void;
   children?: React.ReactNode;
 }) {
-  return (
-    <div className="card-glow flex items-center justify-between rounded-md border border-outline-variant bg-surface-container p-5 transition-colors duration-300 hover:border-outline">
+  const content = (
+    <div
+      className={cn(
+        "card-glow flex items-center justify-between rounded-md border border-outline-variant bg-surface-container p-5 transition-all duration-300 hover:border-outline hover:shadow-md",
+        onClick && "cursor-pointer hover:border-primary/40",
+      )}
+      title={hint}
+    >
       <div className="flex flex-col gap-1">
         <span className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
           {label}
@@ -330,4 +553,18 @@ function StatTile({
       </span>
     </div>
   );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="block w-full text-left"
+        aria-label={hint ?? label}
+      >
+        {content}
+      </button>
+    );
+  }
+  return content;
 }

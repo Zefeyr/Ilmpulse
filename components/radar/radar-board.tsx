@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { ArrowDownUp, LoaderCircle, Search } from "lucide-react";
 
 import { FeedCard } from "@/components/radar/feed-card";
 import { DetailDrawer } from "@/components/radar/detail-drawer";
 import { Input } from "@/components/ui/input";
+import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
 import type { Domain, FeedItem } from "@/lib/types";
 
@@ -18,18 +19,54 @@ const DOMAIN_FILTERS: readonly (Domain | "All")[] = [
   "Cybersecurity",
 ] as const;
 
+type CategoryFilter = "all" | FeedItem["source"];
+type SortMode = "newest" | "popular";
+
+const CATEGORY_TABS: readonly { key: CategoryFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "hackernews", label: "News" },
+  { key: "arxiv", label: "Articles" },
+  { key: "github", label: "Repos" },
+] as const;
+
+const PAGE_SIZE = 8;
+
+/** Items published within this many hours count as "fresh". */
+export const FRESHNESS_WINDOW_HOURS = 48;
+
+export function isFresh(item: FeedItem): boolean {
+  const ageMs = Date.now() - new Date(item.publishedAt).getTime();
+  return ageMs < FRESHNESS_WINDOW_HOURS * 3600 * 1000;
+}
+
+/** Mock heuristic until the pipeline provides velocity signals. */
+export function isHot(item: FeedItem): boolean {
+  if (
+    item.starVelocity &&
+    /(\+?[2-9]\d{2}|1(\.\d+)?k)\s*stars?\s*(this week|\/wk)/i.test(
+      item.starVelocity,
+    )
+  ) {
+    return true;
+  }
+  return (item.planAdds ?? 0) >= 60;
+}
+
 export function RadarBoard({ items }: { items: FeedItem[] }) {
   const [domain, setDomain] = useState<Domain | "All">("All");
+  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [sortMode, setSortMode] = useState<SortMode>("newest");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<FeedItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [planIds, setPlanIds] = useState<Set<string>>(
-    () => new Set(items.filter((i) => i.addedToPlan).map((i) => i.id)),
-  );
+  const { savedIds, toggleSave } = useSavedItems();
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  const filtered = useMemo(() => {
+  // Counts respect domain/search but not the selected category tab,
+  // so switching tabs never changes the numbers shown on the tabs.
+  const tabCounts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       const inDomain = domain === "All" || item.domains.includes(domain);
       const inQuery =
         q === "" ||
@@ -37,7 +74,35 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         item.tags.some((t) => t.toLowerCase().includes(q));
       return inDomain && inQuery;
     });
+    return {
+      all: list.length,
+      hackernews: list.filter((i) => i.source === "hackernews").length,
+      arxiv: list.filter((i) => i.source === "arxiv").length,
+      github: list.filter((i) => i.source === "github").length,
+    } satisfies Record<CategoryFilter, number>;
   }, [items, domain, query]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = items.filter((item) => {
+      const inCategory = category === "all" || item.source === category;
+      const inDomain = domain === "All" || item.domains.includes(domain);
+      const inQuery =
+        q === "" ||
+        item.title.toLowerCase().includes(q) ||
+        item.tags.some((t) => t.toLowerCase().includes(q));
+      return inCategory && inDomain && inQuery;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortMode === "popular") {
+        return (b.planAdds ?? 0) - (a.planAdds ?? 0);
+      }
+      return (
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+      );
+    });
+  }, [items, domain, category, sortMode, query]);
 
   const handleOpenDetail = (item: FeedItem) => {
     setSelected(item);
@@ -45,38 +110,29 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
   };
 
   const handleTogglePlan = (item: FeedItem) => {
-    setPlanIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) {
-        next.delete(item.id);
-      } else {
-        next.add(item.id);
-      }
-      return next;
-    });
+    toggleSave(item.id);
     if (selected?.id === item.id) {
-      setSelected({ ...item, addedToPlan: !item.addedToPlan });
+      setSelected({ ...item, addedToPlan: !selected.addedToPlan });
     }
   };
 
-  const itemsWithPlanState = filtered.map((item) => ({
-    ...item,
-    addedToPlan: planIds.has(item.id),
-  }));
+  const visible = filtered.slice(0, visibleCount);
+  const hidden = filtered.length - visible.length;
 
   return (
     <div className="flex flex-col gap-6">
       <header className="anim-enter flex flex-col gap-4">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="font-display text-3xl font-bold">
-              Tech Radar News Feed
+              Explore What's Trending in Tech.
             </h1>
             <p className="mt-1 text-sm text-on-surface-variant">
-              {filtered.length} curated signals
+              Stay on top of the latest technology developments, emerging innovations, and industry breakthroughs — all in one place.
             </p>
+
           </div>
-          <div className="relative w-72">
+          <div className="relative w-full shrink-0 md:w-72">
             <Search
               size={15}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
@@ -91,11 +147,44 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
           </div>
         </div>
 
+        {/* Category tabs */}
         <div
-          className="anim-enter flex flex-wrap gap-2"
+          className="anim-enter flex flex-wrap items-center gap-2"
           style={{ animationDelay: "80ms" }}
-          role="group"
-          aria-label="Filter by domain"
+          role="tablist"
+          aria-label="Feed category"
+        >
+          {CATEGORY_TABS.map((tab) => {
+            const active = category === tab.key;
+            const count = tabCounts[tab.key];
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setCategory(tab.key);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                className={cn(
+                  "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-200",
+                  active
+                    ? "border-secondary bg-secondary-container/30 text-secondary"
+                    : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline hover:text-on-surface",
+                )}
+              >
+                {tab.label}
+                <span className="ml-1.5 font-mono opacity-70">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Domain pills + sort */}
+        <div
+          className="anim-enter flex flex-wrap items-center gap-2"
+          style={{ animationDelay: "120ms" }}
         >
           {DOMAIN_FILTERS.map((filter) => {
             const active = domain === filter;
@@ -108,7 +197,7 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
                 className={cn(
                   "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-200",
                   active
-                    ? "border-secondary bg-secondary-container/30 text-secondary"
+                    ? "border-primary/60 bg-primary/10 text-primary"
                     : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline hover:text-on-surface",
                 )}
               >
@@ -116,34 +205,62 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
               </button>
             );
           })}
+
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setSortMode((m) => (m === "newest" ? "popular" : "newest"))
+              }
+              aria-label={`Sorted by ${sortMode === "newest" ? "newest first" : "popularity"}. Activate to switch.`}
+              className="flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-low px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors duration-200 hover:border-outline hover:text-on-surface"
+            >
+              <ArrowDownUp size={13} />
+              {sortMode === "newest" ? "Newest" : "Popular"}
+            </button>
+
+          </div>
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {itemsWithPlanState.map((item, index) => (
-          <div
-            key={item.id}
-            className="anim-enter h-full [&>article]:h-full"
-            style={{ animationDelay: `${Math.min(index * 60, 480)}ms` }}
-          >
-            <FeedCard
-              item={item}
-              featured={index === 0 && domain === "All" && query === ""}
-              onOpenDetail={handleOpenDetail}
-              onTogglePlan={handleTogglePlan}
-            />
-          </div>
-        ))}
-      </div>
-
-      {filtered.length === 0 && (
+      {filtered.length === 0 ? (
         <p className="py-16 text-center text-sm text-on-surface-variant">
           No signals match your filters.
         </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {visible.map((item, index) => (
+              <div
+                key={item.id}
+                className="anim-enter h-full [&>article]:h-full"
+                style={{ animationDelay: `${Math.min(index * 60, 480)}ms` }}
+              >
+                <FeedCard
+                  item={{ ...item, addedToPlan: savedIds.has(item.id) }}
+                  featured={index === 0 && category === "all" && query === ""}
+                  onOpenDetail={handleOpenDetail}
+                  onTogglePlan={handleTogglePlan}
+                />
+              </div>
+            ))}
+          </div>
+
+          {hidden > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              className="flex w-fit items-center gap-2 self-center rounded-full border border-outline-variant bg-surface-container-low px-4 py-2 text-xs font-medium text-on-surface-variant transition-colors duration-200 hover:border-outline hover:text-on-surface"
+            >
+              <LoaderCircle size={13} />
+              Load {Math.min(hidden, PAGE_SIZE)} more
+            </button>
+          )}
+        </>
       )}
 
       <DetailDrawer
-        item={selected ? { ...selected, addedToPlan: planIds.has(selected.id) } : null}
+        item={selected ? { ...selected, addedToPlan: savedIds.has(selected.id) } : null}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         onTogglePlan={handleTogglePlan}

@@ -104,7 +104,7 @@ function OngoingPlans({ plans }: { plans: LearningPlan[] }) {
     <section className="flex flex-col gap-4 xl:col-span-2">
       <SectionHeader
         icon={<Lightbulb size={18} className="text-primary" />}
-        title="Ongoing Learning Plan"
+        title="Ongoing Learning"
         link={{ href: "/learn", label: "Open Learning Hub" }}
       />
       <div className="grid gap-4 md:grid-cols-2">
@@ -243,7 +243,7 @@ function LatestNews({ items }: { items: FeedItem[] }) {
       <SectionHeader
         icon={<RadarIcon size={18} className="text-secondary" />}
         title="Latest News Feed"
-        link={{ href: "/radar", label: "View All Radar" }}
+        link={{ href: "/radar", label: "View All Tech Radar" }}
       />
       <div className="flex flex-col gap-3">
         {items.slice(0, 3).map((item, i) => (

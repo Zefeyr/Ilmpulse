@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 
 import { Breadcrumb } from "@/components/shell/nav";
-import { SidebarNavData, TopBarActionsData } from "@/components/shell/nav-data";
+import {
+  MobileNavData,
+  SidebarNavData,
+  TopBarActionsData,
+} from "@/components/shell/nav-data";
 import { SidebarShell } from "@/components/shell/sidebar";
 
 export function AppShell({
@@ -20,10 +24,15 @@ export function AppShell({
             "radial-gradient(ellipse 55% 40% at 35% 0%, rgba(78,222,163,0.05), transparent 60%), radial-gradient(ellipse 45% 35% at 90% 90%, rgba(173,198,255,0.04), transparent 60%)",
         }}
       />
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-outline-variant bg-surface-container-lowest px-6">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-outline-variant bg-surface-container-lowest px-4 md:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Suspense fallback={null}>
+            <MobileNavData />
+          </Suspense>
           <AppLogo />
-          <Breadcrumb />
+          <div className="min-w-0 truncate">
+            <Breadcrumb />
+          </div>
         </div>
         <Suspense fallback={null}>
           <TopBarActionsData />
@@ -36,7 +45,7 @@ export function AppShell({
             <SidebarNavData />
           </Suspense>
         </SidebarShell>
-        <main className="mx-auto w-full max-w-[1320px] flex-1 px-6 py-8">
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 md:px-6 md:py-8">
           {children}
         </main>
       </div>
