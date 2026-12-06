@@ -1,0 +1,131 @@
+"use server";
+
+// Learning-plan writes. Every action runs through the signed-in user's own
+// session so RLS enforces ownership — no service-role client here.
+
+import { revalidatePath } from "next/cache";
+
+import { createClient } from "@/lib/supabase/server";
+import type { PlanStatus } from "@/lib/types";
+
+export interface ActionResult {
+  ok: boolean;
+  id?: string;
+  error?: string;
+}
+
+const STATUSES: PlanStatus[] = ["to_learn", "in_progress", "mastered"];
+
+/**
+ * Inserts a learning plan and its checklist tasks in one go.
+ * Accepts the client-side LearningPlan shape (client ids are replaced by
+ * database ids) and returns the persisted plan's id.
+ */
+export async function createPlan(
+  plan: {
+    topic: string;
+    goal: string | null;
+    feedItemId: string | null;
+    status: PlanStatus;
+    tasks: { title: string; position: number }[];
+  },
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+
+  const topic = plan.topic?.trim().slice(0, 200);
+  if (!topic) return { ok: false, error: "topic required" };
+  const tasks = (plan.tasks ?? [])
+    .filter((t) => typeof t?.title === "string" && t.title.trim().length > 0)
+    .slice(0, 10)
+    .map((t, i) => ({ title: t.title.trim().slice(0, 200), position: i }));
+
+  const { data: inserted, error } = await supabase
+    .from("learning_plans")
+    .insert({
+      user_id: auth.user.id,
+      feed_item_id: plan.feedItemId,
+      topic,
+      goal: plan.goal?.slice(0, 500) ?? null,
+      status: STATUSES.includes(plan.status) ? plan.status : "to_learn",
+    })
+    .select("id")
+    .single();
+  if (error || !inserted) {
+    return { ok: false, error: error?.message ?? "insert failed" };
+  }
+
+  if (tasks.length > 0) {
+    const { error: taskErr } = await supabase.from("checklist_tasks").insert(
+      tasks.map((t) => ({
+        plan_id: inserted.id,
+        user_id: auth.user.id,
+        title: t.title,
+        position: t.position,
+      })),
+    );
+    if (taskErr) {
+      // Plan exists without tasks rather than failing the whole action;
+      // the user can add tasks manually.
+      return { ok: true, id: inserted.id, error: taskErr.message };
+    }
+  }
+
+  revalidatePath("/learn");
+  revalidatePath("/dashboard");
+  return { ok: true, id: inserted.id };
+}
+
+/** Persists a single task's completed state and the resulting plan status. */
+export async function toggleTask(
+  planId: string,
+  taskId: string,
+  isCompleted: boolean,
+  newStatus: PlanStatus,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+
+  const [taskRes, planRes] = await Promise.all([
+    supabase
+      .from("checklist_tasks")
+      .update({ is_completed: isCompleted })
+      .eq("id", taskId)
+      .eq("user_id", auth.user.id)
+      .select("id"),
+    supabase
+      .from("learning_plans")
+      .update({ status: newStatus })
+      .eq("id", planId)
+      .eq("user_id", auth.user.id)
+      .select("id"),
+  ]);
+
+  if (taskRes.error || planRes.error) {
+    return {
+      ok: false,
+      error: taskRes.error?.message ?? planRes.error?.message ?? "update failed",
+    };
+  }
+  revalidatePath("/learn");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Reorders... not needed for MVP — positions are set at creation. */
+export async function deletePlan(planId: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const { error } = await supabase
+    .from("learning_plans")
+    .delete()
+    .eq("id", planId)
+    .eq("user_id", auth.user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/learn");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}

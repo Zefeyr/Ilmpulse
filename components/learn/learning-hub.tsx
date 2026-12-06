@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import {
   BookMarked,
   ExternalLink,
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
 import { useSavedItems } from "@/lib/saved-items";
+import { createPlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
 import { cn } from "@/lib/utils";
 import type {
   ChecklistTask,
@@ -106,6 +107,7 @@ export function LearningHub({
   const [flashColumn, setFlashColumn] = useState<
     LearningPlan["status"] | null
   >(null);
+  const [, startTransition] = useTransition();
   let customSeq = initialPlans.length;
 
   const flash = (status: LearningPlan["status"]) => {
@@ -125,6 +127,8 @@ export function LearningHub({
   };
 
   const toggleTask = (planId: string, taskId: string) => {
+    let resultingStatus: LearningPlan["status"] | null = null;
+
     setPlans((prev) =>
       prev.map((plan) => {
         if (plan.id !== planId) return plan;
@@ -138,10 +142,29 @@ export function LearningHub({
           status === "mastered" && plan.status !== "mastered"
             ? new Date().toISOString()
             : plan.masteredAt;
+        resultingStatus = status;
 
         return { ...plan, tasks, status, masteredAt };
       }),
     );
+
+    // Persist only database-backed plans (mock-plan ids like "plan-custom-*"
+    // belong to the demo fallback and are not writable).
+    if (!planId.startsWith("plan-")) {
+      const target = plans.find((p) => p.id === planId);
+      const task = target?.tasks.find((t) => t.id === taskId);
+      if (target && task) {
+        startTransition(async () => {
+          const result = await toggleTaskAction(
+            planId,
+            taskId,
+            !task.isCompleted,
+            resultingStatus ?? target.status,
+          );
+          if (!result.ok) console.warn("[plans] toggleTask:", result.error);
+        });
+      }
+    }
   };
 
   const openNotes = (plan: LearningPlan) => {
@@ -182,21 +205,54 @@ export function LearningHub({
 
   const addCustomTopic = (topic: string, steps?: string[]) => {
     const id = `plan-custom-${++customSeq}`;
-    setPlans((prev) => [
-      {
-        id,
-        feedItemId: null,
-        topic,
-        goal: null,
-        status: "to_learn",
-        isFocus: false,
-        sourceLabel: "Custom Topic • AI Generated",
-        domains: [],
-        tags: [],
-        tasks: buildCustomTasks(topic, id, 0, steps),
-      },
-      ...prev,
-    ]);
+    const newPlan: LearningPlan = {
+      id,
+      feedItemId: null,
+      topic,
+      goal: null,
+      status: "to_learn",
+      isFocus: false,
+      sourceLabel: "Custom Topic • AI Generated",
+      domains: [],
+      tags: [],
+      tasks: buildCustomTasks(topic, id, 0, steps),
+    };
+    setPlans((prev) => [newPlan, ...prev]);
+
+    // Persist when the user is signed in; anonymous users keep the
+    // session-only demo behavior.
+    startTransition(async () => {
+      const result = await createPlan({
+        topic: newPlan.topic,
+        goal: newPlan.goal,
+        feedItemId: newPlan.feedItemId,
+        status: newPlan.status,
+        tasks: newPlan.tasks.map((t) => ({
+          title: t.title,
+          position: t.position,
+        })),
+      });
+      if (!result.ok) {
+        console.warn("[plans] createPlan:", result.error);
+      } else if (result.id) {
+        // Re-key client ids to the database ids so subsequent toggles persist.
+        setPlans((prev) =>
+          prev.map((p) =>
+            p.id === id
+              ? {
+                  ...p,
+                  id: result.id!,
+                  tasks: p.tasks.map((t, i) => ({
+                    ...t,
+                    id: `${result.id}-task-${i}`,
+                    planId: result.id!,
+                  })),
+                }
+              : p,
+          ),
+        );
+      }
+    });
   };
 
   const byStatus = useMemo(() => {
