@@ -96,6 +96,39 @@ export async function getNewSignalsToday(): Promise<number> {
     .length;
 }
 
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * Dashboard "Top Weekly News": items published in the last 7 days ranked by
+ * AI relevance. Backfilled with the most recent items when the week has
+ * fewer than `count` (early days after a fresh ingest), so the carousel is
+ * always full — cards still show their true publish dates.
+ */
+export async function getTopWeeklyNews(count = 4): Promise<FeedItem[]> {
+  "use cache";
+  const items = await getFeedItems();
+  const now = Date.now();
+
+  const weekly = items
+    .filter((i) => now - new Date(i.publishedAt).getTime() <= WEEK_MS)
+    .sort(
+      (a, b) =>
+        (b.aiScore ?? 0) - (a.aiScore ?? 0) ||
+        (b.planAdds ?? 0) - (a.planAdds ?? 0),
+    );
+
+  if (weekly.length >= count) return weekly.slice(0, count);
+
+  const picked = new Set(weekly.map((i) => i.id));
+  const recent = items
+    .filter((i) => !picked.has(i.id))
+    .sort(
+      (a, b) =>
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+    );
+  return [...weekly, ...recent].slice(0, count);
+}
+
 /**
  * Live feed read. feed_items is public-read under RLS, so a cookie-less anon
  * client is safe; the query runs outside the cached function because the
