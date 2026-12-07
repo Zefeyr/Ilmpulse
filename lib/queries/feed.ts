@@ -147,7 +147,9 @@ async function fetchFeedRows(): Promise<FeedRow[] | null> {
     .from("feed_items")
     .select("*")
     .order("published_at", { ascending: false })
-    .limit(100);
+    // Matches the daily intake window (~40/run, all summarized in-run) plus
+    // a small tail so search/web-merge still has material to draw from.
+    .limit(60);
   if (error) return null;
   return (data as FeedRow[]) ?? null;
 }
