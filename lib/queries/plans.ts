@@ -3,6 +3,7 @@
 // empty states, never fabricated data.
 
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/queries/user";
 import type { LearningPlan, PlanStatus, PlanStats } from "@/lib/types";
 
 interface PlanRow {
@@ -100,9 +101,10 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
  * Anonymous visitors resolve to null → empty plans.
  */
 async function fetchPlanRows(): Promise<PlanRow[] | null> {
+  const user = await getAuthUser();
+  if (!user) return null;
+
   const supabase = await createServerClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return null;
 
   const select = (withCompletedAt: boolean) =>
     `id, topic, goal, status, is_focus, feed_item_id, notes, created_at,
@@ -113,7 +115,7 @@ async function fetchPlanRows(): Promise<PlanRow[] | null> {
   let { data, error } = await supabase
     .from("learning_plans")
     .select(select(true))
-    .eq("user_id", auth.user.id)
+    .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
   // Migration 0003 (completed_at) may not be applied yet — degrade stats
@@ -122,7 +124,7 @@ async function fetchPlanRows(): Promise<PlanRow[] | null> {
     ({ data, error } = await supabase
       .from("learning_plans")
       .select(select(false))
-      .eq("user_id", auth.user.id)
+      .eq("user_id", user.id)
       .order("created_at", { ascending: false }));
     if (!error && data) {
       for (const row of data as unknown as PlanRow[]) {

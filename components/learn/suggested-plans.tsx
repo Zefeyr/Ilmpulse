@@ -18,6 +18,14 @@ export interface SuggestedPlan {
 const MAX_SUGGESTIONS = 2;
 
 /**
+ * Session-level memo of generation results per domain: navigating away from
+ * /learn and back remounts this component, which must not re-fire the
+ * multi-second model call for an already-generated domain. Regeneration is
+ * the Retry button's job — it bypasses the cache.
+ */
+const generatedCache = new Map<string, string[]>();
+
+/**
  * AI-personalized suggestions: ranks the user's saved-item domains (capped,
  * so the board never floods) and generates a roadmap for each via
  * /api/generate-checklist. Cards hide on failure (e.g. API key not set);
@@ -63,8 +71,9 @@ export function SuggestedPlans({
       .slice(0, MAX_SUGGESTIONS);
   }, [savedItems, startedDomains, activeDomains]);
 
-  // Generate each domain's roadmap once per mount, keyed on a stable string
-  // of the domain list so provider churn doesn't re-fire or cancel requests.
+  // Generate each domain's roadmap once per session, keyed on a stable
+  // string of the domain list so provider churn doesn't re-fire or cancel
+  // requests. Remounts resolve from the module-level cache instantly.
   const domainKey = topDomains.map((d) => d.domain).join("|");
   const generate = (domain: string) => {
     const id = `sugg-${domain}`;
@@ -79,6 +88,7 @@ export function SuggestedPlans({
       .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
       .then((data: { steps?: string[] }) => {
         const steps = Array.isArray(data.steps) ? data.steps : [];
+        if (steps.length > 0) generatedCache.set(domain, steps);
         setRoadmaps((prev) => ({
           ...prev,
           [id]: steps.length > 0 ? steps : undefined,
@@ -93,9 +103,13 @@ export function SuggestedPlans({
     for (const domain of domainKey.split("|")) {
       if (attemptedRef.current.has(domain)) continue;
       attemptedRef.current.add(domain);
-      generate(domain);
+      const cached = generatedCache.get(domain);
+      if (cached) {
+        setRoadmaps((prev) => ({ ...prev, [`sugg-${domain}`]: cached }));
+      } else {
+        generate(domain);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [domainKey]);
 
   // Keep roadmaps of attempted domains even if their domain leaves
@@ -149,7 +163,8 @@ export function SuggestedPlans({
       setFading((prev) => new Set(prev).add(id));
       window.setTimeout(() => {
         setRoadmaps((prev) => {
-          const { [id]: _removed, ...rest } = prev;
+          const rest = { ...prev };
+          delete rest[id];
           return rest;
         });
         setConfirmed((prev) => {

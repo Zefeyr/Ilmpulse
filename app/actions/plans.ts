@@ -81,6 +81,10 @@ export async function createPlan(
  * Persists a single task's completed state, then derives the plan status
  * from the database's own task rows (server is the authority — a client-
  * computed status can be stale under concurrent toggles).
+ *
+ * No revalidatePath: the client applies optimistic state and the board
+ * re-renders per request (cookie-dynamic), so invalidation would only clear
+ * the prefetched route shells that make navigation instant.
  */
 export async function toggleTask(
   planId: string,
@@ -130,8 +134,6 @@ export async function toggleTask(
     return { ok: false, error: planRes.error.message };
   }
 
-  revalidatePath("/learn");
-  revalidatePath("/dashboard");
   return { ok: true };
 }
 
