@@ -1,18 +1,26 @@
 import { Suspense } from "react";
+import { createClient } from "@/lib/supabase/server";
 import {
+  FileCheck2,
   KeyRound,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
 
+import {
+  DeleteAccountButton,
+  RealUserConsentForm,
+} from "@/components/settings/compliance-forms";
 import { PasswordForm } from "@/components/settings/password-form";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { getCurrentUser } from "@/lib/queries/user";
+import { getAuthUser } from "@/lib/queries/user";
 
 /**
- * Account settings: display name (auth metadata), password change, and
- * account info (email + PDPA consent). Anonymous users never reach this
- * page — the proxy guard redirects them to login.
+ * Account settings: display name (auth metadata), password change, Real User
+ * consent records, and account info (email + PDPA consent + self-service
+ * deletion). Anonymous users never reach this page — the proxy guard
+ * redirects them to login.
  */
 export default function SettingsPage() {
   return (
@@ -24,6 +32,23 @@ export default function SettingsPage() {
 
 async function SettingsContent() {
   const user = await getCurrentUser();
+  const authUser = await getAuthUser();
+
+  // Consent evidence rows for the Real User section (RLS-scoped to the user).
+  let consents: {
+    real_user_name: string;
+    real_user_email: string | null;
+    consented_at: string;
+  }[] = [];
+  if (authUser) {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("real_user_consents")
+      .select("real_user_name, real_user_email, consented_at")
+      .eq("user_id", authUser.id)
+      .order("consented_at", { ascending: false });
+    consents = data ?? [];
+  }
 
   const consentDate = user?.pdpaConsentAt
     ? new Date(user.pdpaConsentAt).toLocaleDateString("en-US", {
@@ -61,6 +86,15 @@ async function SettingsContent() {
           <PasswordForm />
         </section>
 
+        {/* Real User consent (hackathon T&Cs 16.1-16.3) */}
+        <section className="flex flex-col gap-5 rounded-md border border-outline-variant bg-surface-container p-6">
+          <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
+            <FileCheck2 size={18} className="text-tertiary" />
+            Real User Consent
+          </h2>
+          <RealUserConsentForm initial={consents} />
+        </section>
+
         {/* Account info */}
         <section className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface-container p-6">
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
@@ -87,10 +121,9 @@ async function SettingsContent() {
               </dd>
             </div>
           </dl>
-          <p className="text-xs text-on-surface-variant">
-            Data-erasure requests are handled manually — contact the team via
-            the hackathon channel.
-          </p>
+          <div className="mt-2 border-t border-outline-variant pt-4">
+            <DeleteAccountButton />
+          </div>
         </section>
       </div>
     </div>
