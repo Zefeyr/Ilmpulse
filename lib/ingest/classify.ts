@@ -4,12 +4,7 @@
 // domains when it produces a valid classification; this is the fallback for
 // the (budget-capped) items it never reaches.
 
-import { DOMAINS, type Domain } from "@/lib/types";
-
-/** All domains written by adapters/classifiers must pass this check. */
-export function isDomain(d: string): d is Domain {
-  return (DOMAINS as readonly string[]).includes(d);
-}
+import type { Domain } from "@/lib/types";
 
 const DOMAIN_KEYWORDS: readonly [Domain, RegExp][] = [
   ["LLMs", /\b(llm|llms|gpt|openai|anthropic|claude|gemini|deepseek|llama|mistral|transformer|inference|fine-?tun\w*|rag|prompt|embedding|token(s|ization|izer)?|language model|chatbot|copilot|agent)s?\b/i],
@@ -18,7 +13,9 @@ const DOMAIN_KEYWORDS: readonly [Domain, RegExp][] = [
   ["DevOps", /\b(kubernetes|k8s|docker|devops|terraform|ansible|serverless|lambda|continuous integration|ci\/cd|infrastructure|observabilit\w+|monitoring|nginx|load balanc\w+)\b/i],
   ["Databases", /\b(database|sql|sqlite|postgres\w*|mysql|mongodb|redis|vector database|query optimiz\w+|oltp|olap)\b/i],
   ["Data Engineering", /\b(spark|airflow|kafka|etl|data pipeline|data engineering|warehouse|dbt|parquet|lakehouse|stream processing)\b/i],
-  ["Hardware & Systems", /\b(cpu|gpu|nvidia|chip|asic|fpga|silicon|kernel|os|operating system|driver|embedded|firmware|memory|cache|compiler|rust|c\+\+|latency|throughput)\b/i],
+  // C++ carries non-word chars, so it needs its own branch: \bc\+\+ has no
+  // trailing \b (a word-boundary after "+" can never hold).
+  ["Hardware & Systems", /\b(cpu|gpu|nvidia|chip|asic|fpga|silicon|kernel|os|operating system|driver|embedded|firmware|memory|cache|compiler|rust|latency|throughput)\b|\bc\+\+/i],
   ["Tooling", /\b(cli|command line|tui|editor|neovim|vim|emacs|jetbrains|debugger|linter|git(hub)?(?!.*(action))|open source tool|productivity tool)\b/i],
   ["Privacy & Regulation", /\b(gdpr|privacy|surveillance|regulation|lawsuit|ftc|eu act|antitrust|data protection|censorship|tracking)\b/i],
   ["Web Dev", /\b(web|browser|javascript|typescript|css|html|react|vue|svelte|angular|node\.?js|frontend|backend|full[- ]?stack|api|http|dns|webassembly|wasm)\b/i],

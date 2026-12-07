@@ -3,6 +3,7 @@
 // never written to feed_items. Promoting a result happens via Save/Add-to-plan,
 // which reuses the ingest upsert path.
 
+import type { Domain } from "@/lib/types";
 import type { RawItem } from "@/lib/ingest/types";
 import { classifyDomains } from "@/lib/ingest/classify";
 import { XMLParser } from "fast-xml-parser";
@@ -81,7 +82,7 @@ function toTermArray(cat: ParsedEntry["category"]): string[] {
   return list.map((c) => c?.["@_term"] ?? "").filter(Boolean);
 }
 
-const ARXIV_DOMAINS: Record<string, string> = {
+const ARXIV_DOMAINS: Record<string, Domain> = {
   "cs.AI": "LLMs", "cs.LG": "LLMs", "cs.CL": "LLMs",
   "cs.CV": "Computer Vision", "cs.SE": "Web Dev", "cs.CR": "Cybersecurity",
   "cs.DB": "Databases", "cs.DC": "Hardware & Systems", "cs.AR": "Hardware & Systems",
@@ -90,7 +91,7 @@ const ARXIV_DOMAINS: Record<string, string> = {
   "eess.SY": "Hardware & Systems",
 };
 
-function mapArxivDomain(primary: string): string[] {
+function mapArxivDomain(primary: string): Domain[] {
   return [ARXIV_DOMAINS[primary] ?? "LLMs"];
 }
 
@@ -150,7 +151,7 @@ export async function searchGitHub(query: string): Promise<SearchResult> {
   }
 }
 
-function githubDomain(lang: string, topics: string[]): string {
+function githubDomain(lang: string, topics: string[]): Domain {
   for (const t of topics) {
     if (/^(llm|ai|machine-learning|deep-learning|nlp|agents)$/.test(t)) return "LLMs";
     if (/^(security|cryptography|pentesting)$/.test(t)) return "Cybersecurity";
@@ -162,7 +163,7 @@ function githubDomain(lang: string, topics: string[]): string {
     if (/^(privacy|gdpr)$/.test(t)) return "Privacy & Regulation";
     if (/^(embedded|hardware|firmware|raspberry-pi|arduino|driver)$/.test(t)) return "Hardware & Systems";
   }
-  const map: Record<string, string> = {
+  const map: Record<string, Domain> = {
     Python: "LLMs", TypeScript: "Web Dev", JavaScript: "Web Dev",
     Go: "DevOps", Rust: "Tooling",
   };

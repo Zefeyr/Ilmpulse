@@ -3,6 +3,7 @@
 // repos sorted by stars. Unauthenticated limit is 10 req/min; a GITHUB_TOKEN
 // raises it to 5,000 req/h.
 
+import type { Domain } from "@/lib/types";
 import type { RawItem, SourceResult } from "@/lib/ingest/types";
 
 const MAX_RESULTS = 15;
@@ -76,7 +77,7 @@ function toRawItem(r: SearchRepo): RawItem {
   };
 }
 
-const LANGUAGE_DOMAINS: Record<string, string> = {
+const LANGUAGE_DOMAINS: Record<string, Domain> = {
   TypeScript: "Web Dev",
   JavaScript: "Web Dev",
   Go: "DevOps",
@@ -92,7 +93,7 @@ const LANGUAGE_DOMAINS: Record<string, string> = {
   "C#": "Web Dev",
 };
 
-function mapDomains(lang: string, topics: string[]): string[] {
+function mapDomains(lang: string, topics: string[]): Domain[] {
   for (const t of topics) {
     if (/^(llm|ai|machine-learning|deep-learning|nlp|agents)$/.test(t)) {
       return ["LLMs"];

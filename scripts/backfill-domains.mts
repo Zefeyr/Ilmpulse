@@ -3,26 +3,30 @@
 // per source); this script fixes the backlog in place. Requires the Supabase
 // env vars — run with them loaded:
 //
-//   env $(cat .env.local | xargs) npx tsx scripts/backfill-domains.mts
+//   env $(grep -v '^#' .env.local | xargs) npx tsx scripts/backfill-domains.mts
 
 import { createAdminClient } from "../lib/supabase/admin";
 import { classifyDomains } from "../lib/ingest/classify";
+import type { Domain } from "../lib/types";
 
 interface Row {
   id: string;
   source: string;
   title: string;
   tags: string[] | null;
+  /** Rows the AI summarizer already classified keep their domains — they
+      are never re-summarized, so overwriting them is permanent. */
+  summarized_at: string | null;
 }
 
 // Stored rows lack the source-native metadata the adapters classify from
 // (arXiv category, GitHub language), so map from the stored tags instead —
 // same value set as the adapter topic maps.
-function reclassify(row: Row): string[] | null {
-  const tags = row.tags ?? [];
+function reclassify(row: Row): Domain[] | null {
   if (row.source === "hackernews") {
-    return classifyDomains(row.title);
+    return row.summarized_at ? null : classifyDomains(row.title);
   }
+  const tags = row.tags ?? [];
   for (const t of tags) {
     if (/^(llm|ai|machine-learning|deep-learning|nlp|agents|cs\.AI|cs\.LG|cs\.CL)$/.test(t)) return ["LLMs"];
     if (/^(security|cryptography|pentesting|cs\.CR)$/.test(t)) return ["Cybersecurity"];
@@ -41,13 +45,13 @@ function reclassify(row: Row): string[] | null {
 const supabase = createAdminClient();
 const { data: rows, error } = await supabase
   .from("feed_items")
-  .select("id, source, title, tags");
+  .select("id, source, title, tags, summarized_at");
 if (error) {
   console.error("fetch failed:", error.message);
   process.exit(1);
 }
 
-const updates: { id: string; domains: string[] }[] = [];
+const updates: { id: string; domains: Domain[] }[] = [];
 for (const row of (rows ?? []) as Row[]) {
   const domains = reclassify(row);
   if (domains) updates.push({ id: row.id, domains });
