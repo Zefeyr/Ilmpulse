@@ -106,25 +106,32 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
     return () => clearTimeout(timer);
   }, [query]);
 
-  // Counts respect domain/search but not the selected category tab,
-  // so switching tabs never changes the numbers shown on the tabs.
+  // Global counts — computed from all items so the numbers stay rock-stable
+  // no matter which domain/search filters are active. The grid still filters.
   const tabCounts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = items.filter((item) => {
-      const inDomain = domain === "All" || item.domains.includes(domain);
-      const inQuery =
-        q === "" ||
-        item.title.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q));
-      return inDomain && inQuery;
-    });
     return {
-      all: list.length,
-      hackernews: list.filter((i) => i.source === "hackernews").length,
-      arxiv: list.filter((i) => i.source === "arxiv").length,
-      github: list.filter((i) => i.source === "github").length,
+      all: items.length,
+      hackernews: items.filter((i) => i.source === "hackernews").length,
+      arxiv: items.filter((i) => i.source === "arxiv").length,
+      github: items.filter((i) => i.source === "github").length,
     } satisfies Record<CategoryFilter, number>;
-  }, [items, domain, query]);
+  }, [items]);
+
+  // Per-domain counts within the active category tab (an item with 2 domains
+  // counts toward both). Category is the only input — search and the selected
+  // domain never change these numbers.
+  const domainCounts = useMemo(() => {
+    const subset = items.filter(
+      (i) => category === "all" || i.source === category,
+    );
+    const counts = new Map<Domain, number>();
+    for (const item of subset) {
+      for (const d of item.domains) {
+        counts.set(d, (counts.get(d) ?? 0) + 1);
+      }
+    }
+    return { counts, subsetTotal: subset.length };
+  }, [items, category]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -321,6 +328,11 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
                 )}
               >
                 {filter === "All" ? "Domain: All" : filter}
+                <span className="ml-1.5 font-mono opacity-70">
+                  {filter === "All"
+                    ? domainCounts.subsetTotal
+                    : domainCounts.counts.get(filter) ?? 0}
+                </span>
               </button>
             );
           })}
