@@ -15,7 +15,10 @@ import { upsertItems } from "@/lib/ingest/persist";
 import { summarizeItem, SUMMARY_MODEL, SUMMARY_VERSION } from "@/lib/ingest/summarize";
 import type { RawItem } from "@/lib/ingest/types";
 
-const MAX_SUMMARIES_PER_RUN = 15;
+// Daily intake is ~20-30 fresh items; a budget of 40 clears the day's intake
+// plus backlog rows whose summaries failed earlier, within a 60s function
+// timeout (sequential calls, ~1s each, capped by maxDuration).
+const MAX_SUMMARIES_PER_RUN = 40;
 
 // Request handlers are always dynamic under Cache Components; only the
 // per-function timeout is configurable here.
@@ -66,8 +69,15 @@ async function handle(req: Request) {
   const enriched = raw.map((item) => ({ ...item }));
 
   if (process.env.ILMU_API_KEY) {
+    // The title carries the topical signal for link posts (HN stories are
+    // "123 points, 45 comments" with no text), so gate on title + content
+    // together — gating on content alone skipped most news items.
     const pending = enriched
-      .filter((i) => i.content.length > 40)
+      .filter(
+        (i) =>
+          i.title.trim().length > 10 &&
+          (i.content.trim().length > 40 || i.title.trim().length > 60),
+      )
       .slice(0, MAX_SUMMARIES_PER_RUN);
     // Sequential: keeps the model call budget deterministic and avoids
     // tripping account rate limits.
