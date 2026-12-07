@@ -136,23 +136,26 @@ export function LearningHub({
     const task = target?.tasks.find((t) => t.id === taskId);
     if (!target || !task) return;
 
-    setPlans((prev) =>
-      prev.map((plan) => {
-        if (plan.id !== planId) return plan;
+    // One updater serves both the board list and the open roadmap dialog,
+    // so a tick in the dialog is reflected immediately in both.
+    const applyToggle = (plan: LearningPlan): LearningPlan => {
+      if (plan.id !== planId) return plan;
 
-        const tasks = plan.tasks.map((t) =>
-          t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t,
-        );
+      const tasks = plan.tasks.map((t) =>
+        t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t,
+      );
 
-        const status = deriveStatus(plan, tasks);
-        const masteredAt =
-          status === "mastered" && plan.status !== "mastered"
-            ? new Date().toISOString()
-            : plan.masteredAt;
+      const status = deriveStatus(plan, tasks);
+      const masteredAt =
+        status === "mastered" && plan.status !== "mastered"
+          ? new Date().toISOString()
+          : plan.masteredAt;
 
-        return { ...plan, tasks, status, masteredAt };
-      }),
-    );
+      return { ...plan, tasks, status, masteredAt };
+    };
+
+    setPlans((prev) => prev.map(applyToggle));
+    setRoadmapPlan((prev) => (prev ? applyToggle(prev) : prev));
 
     // Persist only database-backed plans (client-generated ids like
     // "plan-custom-*"/"plan-sugg-*" are persisted by createPlan separately).
