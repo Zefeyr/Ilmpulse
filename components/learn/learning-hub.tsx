@@ -551,9 +551,18 @@ export function LearningHub({
                   </div>
                   <div className="flex flex-col gap-4 rounded-md bg-surface-container-low p-3">
                     {columnPlans.length === 0 && (
-                      <p className="py-6 text-center text-xs text-muted-foreground">
-                        Nothing here yet.
-                      </p>
+                      <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-outline-variant px-4 py-6 text-center">
+                        <p className="text-xs font-medium text-on-surface-variant">
+                          {col.status === "to_learn"
+                            ? "Nothing queued"
+                            : "Nothing in progress"}
+                        </p>
+                        <p className="max-w-[180px] text-[11px] leading-snug text-muted-foreground">
+                          {col.status === "to_learn"
+                            ? "Start a suggested plan from the Resource Vault or generate a personal one."
+                            : "Hit “Start next” or check the first step of any plan to get moving."}
+                        </p>
+                      </div>
                     )}
                     {columnPlans.map((plan) => (
                       <PlanCard

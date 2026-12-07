@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Code2,
   FileText,
   Flame,
   Network,
+  Radio,
   Sparkles,
   Star,
 } from "lucide-react";
@@ -106,7 +108,31 @@ export function WeeklyNews({ items }: { items: FeedItem[] }) {
     setDrawerOpen(true);
   };
 
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    // Fresh users see an onboarding hero instead of a silently missing one.
+    return (
+      <section
+        className="flex flex-col items-center gap-2 rounded-md border border-dashed border-outline-variant bg-surface-container-low px-6 py-12 text-center"
+        aria-label="Top weekly news"
+      >
+        <Radio size={24} className="text-on-surface-variant" />
+        <p className="text-sm font-medium text-on-surface">
+          No signals this week yet
+        </p>
+        <p className="max-w-sm text-xs text-on-surface-variant">
+          Once the pipeline publishes its weekly picks, the top signals appear
+          here. Meanwhile, explore what&apos;s already trending.
+        </p>
+        <a
+          href="/radar"
+          className="mt-1 flex items-center gap-1 text-xs font-medium text-secondary hover:underline"
+        >
+          Browse the Tech Radar
+          <ArrowRight size={12} />
+        </a>
+      </section>
+    );
+  }
   const item = items[index];
   const kind = KIND_OF[item.source];
   const activeTint = DOMAIN_TINTS[item.domains[0] ?? ""] ?? FALLBACK_TINT;

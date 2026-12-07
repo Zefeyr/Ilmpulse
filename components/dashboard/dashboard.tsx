@@ -295,7 +295,7 @@ function NewsRow({
   const meta = KIND_META[kind];
 
   return (
-    <article className="card-glow-blue flex h-full items-start gap-3 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline">
+    <article className="card-glow-blue flex h-full items-start gap-3 rounded-md border border-outline-variant bg-surface-container p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-outline hover:shadow-lg">
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-xs">
           <span
@@ -363,7 +363,7 @@ function Recommendations({
               data-reveal
               style={{ "--reveal-delay": `${i * 100}ms` } as React.CSSProperties}
             >
-              <article className="card-glow-blue flex h-full flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline">
+              <article className="card-glow-blue flex h-full flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-outline hover:shadow-lg">
                 <span className={cn("text-xs font-medium", meta.text)}>
                   {reason}
                 </span>
