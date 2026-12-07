@@ -43,6 +43,10 @@ export function SuggestedPlans({
   // empty→loaded churn of the saved-items provider can't re-trigger or
   // unmount cards mid-generation (the "flash then vanish" bug).
   const attemptedRef = useRef<Set<string>>(new Set());
+  // Cards the user just started: acknowledged ("On Your Board") briefly,
+  // then faded out — visible feedback instead of an instant vanish.
+  const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
+  const [fading, setFading] = useState<Set<string>>(new Set());
 
   const topDomains = useMemo(() => {
     const counts = new Map<string, number>();
@@ -95,9 +99,12 @@ export function SuggestedPlans({
   }, [domainKey]);
 
   // Keep roadmaps of attempted domains even if their domain leaves
-  // topDomains temporarily (provider churn) — cards stay put.
+  // topDomains temporarily (provider churn) — cards stay put. Started
+  // cards stay visible in their confirmation state until faded out.
   const suggestions = Object.entries(roadmaps)
-    .filter(([id]) => !dismissed.has(id))
+    .filter(
+      ([id]) => !dismissed.has(id) && (!fading.has(id) || confirmed.has(id)),
+    )
     .map(([id, roadmap]) => {
       const domain = id.replace(/^sugg-/, "");
       const saves =
@@ -113,15 +120,38 @@ export function SuggestedPlans({
     .filter((s) => s.roadmap !== undefined) as SuggestedPlan[];
 
   const generating = Object.values(roadmaps).some((r) => r === null);
+  const confirming = [...confirmed].filter((id) => !fading.has(id));
 
   // Stay mounted while anything is generating — hiding mid-generation is
   // what caused the flash-then-vanish behavior.
   if (savedItems.length === 0 && !generating) {
     return null;
   }
-  if (!generating && suggestions.length === 0) {
+  if (!generating && suggestions.length === 0 && confirming.length === 0) {
     return null;
   }
+
+  const handleStart = (suggestion: SuggestedPlan) => {
+    const id = suggestion.id;
+    setConfirmed((prev) => new Set(prev).add(id));
+    onStart(suggestion);
+    // Acknowledge, then fade the card away (dedupe keeps it off the list).
+    window.setTimeout(() => {
+      setFading((prev) => new Set(prev).add(id));
+      window.setTimeout(() => {
+        setConfirmed((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        setFading((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }, 600);
+    }, 1500);
+  };
 
   return (
     <section className="flex flex-col gap-4">
@@ -135,26 +165,34 @@ export function SuggestedPlans({
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {suggestions.map((suggestion, i) => {
           const isGenerating = suggestion.roadmap === null;
+          const isConfirmed = confirmed.has(suggestion.id);
+          const isFading = fading.has(suggestion.id);
           return (
             <article
               key={suggestion.id}
-              className="card-glow flex flex-col gap-3 rounded-md border border-outline-variant bg-surface-container p-5 transition-colors duration-300 hover:border-outline"
+              className={cn(
+                "card-glow flex flex-col gap-3 rounded-md border border-outline-variant bg-surface-container p-5 transition-all duration-500 hover:border-outline",
+                isConfirmed && "ring-1 ring-primary border-primary/60",
+                isFading && "opacity-0",
+              )}
               style={{ animationDelay: `${i * 80}ms` }}
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
                   {suggestion.reason}
                 </span>
-                <button
-                  type="button"
-                  aria-label={`Dismiss ${suggestion.domain} suggestion`}
-                  onClick={() =>
-                    setDismissed((prev) => new Set(prev).add(suggestion.id))
-                  }
-                  className="text-on-surface-variant transition-colors hover:text-on-surface"
-                >
-                  <X size={14} />
-                </button>
+                {!isConfirmed && (
+                  <button
+                    type="button"
+                    aria-label={`Dismiss ${suggestion.domain} suggestion`}
+                    onClick={() =>
+                      setDismissed((prev) => new Set(prev).add(suggestion.id))
+                    }
+                    className="text-on-surface-variant transition-colors hover:text-on-surface"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
               <h3 className="font-display text-base font-bold text-on-surface">
                 {suggestion.domain} Roadmap
@@ -196,14 +234,19 @@ export function SuggestedPlans({
               )}
               <Button
                 size="sm"
-                disabled={isGenerating || !suggestion.roadmap}
+                variant={isConfirmed ? "outline" : "default"}
+                disabled={isGenerating || !suggestion.roadmap || isConfirmed}
                 onClick={() =>
-                  suggestion.roadmap && onStart(suggestion as SuggestedPlan)
+                  suggestion.roadmap && handleStart(suggestion as SuggestedPlan)
                 }
-                className="mt-auto w-fit gap-1.5"
+                className={cn(
+                  "mt-auto w-fit gap-1.5",
+                  isConfirmed &&
+                    "border-primary/60 bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary",
+                )}
               >
-                <Check size={13} />
-                Start Learning Plan
+                {isConfirmed && <Check size={13} />}
+                {isConfirmed ? "On Your Board" : "Start Learning Plan"}
               </Button>
             </article>
           );
