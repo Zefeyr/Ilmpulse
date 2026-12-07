@@ -133,7 +133,16 @@ export function SignUpForm({
             I consent to the collection and processing of my email and
             learning plan data in accordance with Malaysia&apos;s Personal Data
             Protection Act 2010 (PDPA) for the ILMUcode: Jom Bina Hackathon
-            prototype.
+            prototype, as described in the{" "}
+            <a
+              href="https://www.ytl.com/privacypolicy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-secondary underline hover:text-primary"
+            >
+              organiser&apos;s privacy notice
+            </a>
+            .
           </Label>
         </div>
 
