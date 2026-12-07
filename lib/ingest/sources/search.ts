@@ -3,7 +3,9 @@
 // never written to feed_items. Promoting a result happens via Save/Add-to-plan,
 // which reuses the ingest upsert path.
 
+import type { Domain } from "@/lib/types";
 import type { RawItem } from "@/lib/ingest/types";
+import { classifyDomains } from "@/lib/ingest/classify";
 import { XMLParser } from "fast-xml-parser";
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -80,12 +82,16 @@ function toTermArray(cat: ParsedEntry["category"]): string[] {
   return list.map((c) => c?.["@_term"] ?? "").filter(Boolean);
 }
 
-const ARXIV_DOMAINS: Record<string, string> = {
+const ARXIV_DOMAINS: Record<string, Domain> = {
   "cs.AI": "LLMs", "cs.LG": "LLMs", "cs.CL": "LLMs",
   "cs.CV": "Computer Vision", "cs.SE": "Web Dev", "cs.CR": "Cybersecurity",
+  "cs.DB": "Databases", "cs.DC": "Hardware & Systems", "cs.AR": "Hardware & Systems",
+  "cs.OS": "Hardware & Systems", "cs.NI": "Hardware & Systems", "cs.PL": "Tooling",
+  "cs.RO": "Hardware & Systems", "cs.IR": "Data Engineering", "cs.HC": "Web Dev",
+  "eess.SY": "Hardware & Systems",
 };
 
-function mapArxivDomain(primary: string): string[] {
+function mapArxivDomain(primary: string): Domain[] {
   return [ARXIV_DOMAINS[primary] ?? "LLMs"];
 }
 
@@ -145,18 +151,23 @@ export async function searchGitHub(query: string): Promise<SearchResult> {
   }
 }
 
-function githubDomain(lang: string, topics: string[]): string {
+function githubDomain(lang: string, topics: string[]): Domain {
   for (const t of topics) {
     if (/^(llm|ai|machine-learning|deep-learning|nlp|agents)$/.test(t)) return "LLMs";
     if (/^(security|cryptography|pentesting)$/.test(t)) return "Cybersecurity";
     if (/^(kubernetes|docker|devops|terraform)$/.test(t)) return "DevOps";
     if (/^(computer-vision|segmentation)$/.test(t)) return "Computer Vision";
+    if (/^(database|sqlite|postgresql|postgres|mysql|redis)$/.test(t)) return "Databases";
+    if (/^(data-engineering|data-pipeline|airflow|spark|kafka)$/.test(t)) return "Data Engineering";
+    if (/^(cli|tui|tooling|developer-tools)$/.test(t)) return "Tooling";
+    if (/^(privacy|gdpr)$/.test(t)) return "Privacy & Regulation";
+    if (/^(embedded|hardware|firmware|raspberry-pi|arduino|driver)$/.test(t)) return "Hardware & Systems";
   }
-  const map: Record<string, string> = {
+  const map: Record<string, Domain> = {
     Python: "LLMs", TypeScript: "Web Dev", JavaScript: "Web Dev",
-    Go: "DevOps", Rust: "DevOps",
+    Go: "DevOps", Rust: "Tooling",
   };
-  return map[lang] ?? "Web Dev";
+  return map[lang] ?? "Tooling";
 }
 
 // ---------------------------------------------------------------------------
@@ -189,20 +200,27 @@ export async function searchHackerNews(query: string): Promise<SearchResult> {
     const json = (await res.json()) as { hits?: AlgoliaHit[] };
     const items = (json.hits ?? [])
       .filter((h) => h.title)
-      .map((h): RawItem => ({
-        externalId: h.objectID,
-        source: "hackernews",
-        kind: "architecture",
-        title: (h.title ?? "").trim(),
-        url: h.url ?? `https://news.ycombinator.com/item?id=${h.objectID}`,
-        content: [
-          h.story_text ? h.story_text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "",
-          `Hacker News discussion: ${h.points ?? 0} points, ${h.num_comments ?? 0} comments.`,
-        ].filter(Boolean).join(" "),
-        tags: ["hackernews"],
-        domains: ["Web Dev"],
-        publishedAt: new Date((h.created_at_i ?? Date.now() / 1000) * 1000).toISOString(),
-      }));
+      .map((h): RawItem => {
+        const text = h.story_text
+          ? h.story_text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+          : "";
+        return {
+          externalId: h.objectID,
+          source: "hackernews",
+          kind: "architecture",
+          title: (h.title ?? "").trim(),
+          url: h.url ?? `https://news.ycombinator.com/item?id=${h.objectID}`,
+          content: [
+            text,
+            `Hacker News discussion: ${h.points ?? 0} points, ${h.num_comments ?? 0} comments.`,
+          ].filter(Boolean).join(" "),
+          tags: ["hackernews"],
+          // Same per-item classifier as the ingest adapter — promoted search
+          // results must not reintroduce the blanket domain.
+          domains: classifyDomains(h.title ?? "", text),
+          publishedAt: new Date((h.created_at_i ?? Date.now() / 1000) * 1000).toISOString(),
+        };
+      });
     return { items, errors: [] };
   } catch (err) {
     return { items: [], errors: [`hn: ${msg(err)}`] };

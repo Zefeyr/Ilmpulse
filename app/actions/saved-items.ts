@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/queries/user";
 
 export interface ToggleSaveResult {
   saved: boolean;
@@ -20,8 +21,8 @@ export interface ToggleSaveResult {
  */
 export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) {
+  const user = await getAuthUser();
+  if (!user) {
     return { saved: false, error: "unauthenticated" };
   }
 
@@ -29,7 +30,7 @@ export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveRes
   const del = await supabase
     .from("saved_items")
     .delete()
-    .eq("user_id", auth.user.id)
+    .eq("user_id", user.id)
     .eq("feed_item_id", feedItemId)
     .select("id");
   if (del.data && del.data.length > 0) {
@@ -41,7 +42,7 @@ export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveRes
   const ins = await supabase
     .from("saved_items")
     .upsert(
-      { user_id: auth.user.id, feed_item_id: feedItemId },
+      { user_id: user.id, feed_item_id: feedItemId },
       { onConflict: "user_id,feed_item_id", ignoreDuplicates: true },
     );
   if (ins.error) {

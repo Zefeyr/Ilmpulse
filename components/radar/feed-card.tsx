@@ -38,7 +38,7 @@ export function FeedCard({
   return (
     <article
       className={cn(
-        "flex flex-col gap-3 rounded-md border bg-surface-container p-5 transition-colors hover:border-outline",
+        "flex flex-col gap-3 rounded-md border bg-surface-container p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-outline hover:shadow-lg",
         featured && "border-glow card-glow border-transparent",
         !featured && item.kind === "repo" && "card-glow-blue",
         !featured && item.kind === "paper" && "card-glow",

@@ -1,7 +1,23 @@
 // Current-user queries backed by live Supabase Auth.
 
+import { cache } from "react";
+
 import type { UserInfo } from "@/components/shell/nav";
 import { createClient } from "@/lib/supabase/server";
+import type { User } from "@supabase/supabase-js";
+
+/**
+ * Per-request dedupe of the Supabase Auth round-trip. getUser() is an
+ * authenticated network call to the auth server; one render used to pay it
+ * 4+ times in parallel branches (page, plans, saved items, shell). React's
+ * cache() memoizes the promise per request, collapsing those calls to one
+ * network roundtrip while keeping getUser() semantics.
+ */
+export const getAuthUser = cache(async (): Promise<User | null> => {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  return auth?.user ?? null;
+});
 
 /**
  * Resolves the signed-in user's display info from Supabase Auth.
@@ -18,14 +34,12 @@ import { createClient } from "@/lib/supabase/server";
  * how to render that.
  */
 export async function getCurrentUser(): Promise<UserInfo | null> {
-  const supabase = await createClient();
-  const { data: auth, error } = await supabase.auth.getUser();
+  const user = await getAuthUser();
 
-  if (error || !auth?.user) {
+  if (!user) {
     return null;
   }
 
-  const user = auth.user;
   const metadata = user.user_metadata as {
     full_name?: string;
     name?: string;

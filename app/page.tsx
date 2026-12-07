@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { RevealSection } from "@/components/landing/reveal-section";
+import { HowItWorks } from "@/components/landing/how-it-works";
 import { createClient } from "@/lib/supabase/server";
 
 /** Bounces signed-in users straight to the app. */
@@ -132,6 +133,8 @@ export default function Home() {
       </section>
 
       <RevealSection />
+
+      <HowItWorks />
 
       <footer className="px-6 py-8 text-center text-xs text-muted-foreground">
         Built with ILMUcode • Ilmpulse © 2026

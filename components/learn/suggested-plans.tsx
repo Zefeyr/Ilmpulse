@@ -6,16 +6,30 @@ import { Check, LoaderCircle, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
+import type { TaskResource } from "@/lib/types";
+
+export interface SuggestedStep {
+  title: string;
+  resources: TaskResource[];
+}
 
 export interface SuggestedPlan {
   /** Stable id derives from the domain, so started/dismissed survive re-renders. */
   id: string;
   domain: string;
   reason: string;
-  roadmap: string[];
+  roadmap: SuggestedStep[];
 }
 
 const MAX_SUGGESTIONS = 2;
+
+/**
+ * Session-level memo of generation results per domain: navigating away from
+ * /learn and back remounts this component, which must not re-fire the
+ * multi-second model call for an already-generated domain. Regeneration is
+ * the Retry button's job — it bypasses the cache.
+ */
+const generatedCache = new Map<string, SuggestedStep[]>();
 
 /**
  * AI-personalized suggestions: ranks the user's saved-item domains (capped,
@@ -36,7 +50,7 @@ export function SuggestedPlans({
 }) {
   const { savedItems } = useSavedItems();
   const [roadmaps, setRoadmaps] = useState<
-    Record<string, string[] | null | undefined>
+    Record<string, SuggestedStep[] | null | undefined>
   >({});
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   // Tracks domains whose generation already started, so the transient
@@ -63,8 +77,9 @@ export function SuggestedPlans({
       .slice(0, MAX_SUGGESTIONS);
   }, [savedItems, startedDomains, activeDomains]);
 
-  // Generate each domain's roadmap once per mount, keyed on a stable string
-  // of the domain list so provider churn doesn't re-fire or cancel requests.
+  // Generate each domain's roadmap once per session, keyed on a stable
+  // string of the domain list so provider churn doesn't re-fire or cancel
+  // requests. Remounts resolve from the module-level cache instantly.
   const domainKey = topDomains.map((d) => d.domain).join("|");
   const generate = (domain: string) => {
     const id = `sugg-${domain}`;
@@ -77,8 +92,9 @@ export function SuggestedPlans({
       }),
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((data: { steps?: string[] }) => {
+      .then((data: { steps?: SuggestedStep[] }) => {
         const steps = Array.isArray(data.steps) ? data.steps : [];
+        if (steps.length > 0) generatedCache.set(domain, steps);
         setRoadmaps((prev) => ({
           ...prev,
           [id]: steps.length > 0 ? steps : undefined,
@@ -93,9 +109,13 @@ export function SuggestedPlans({
     for (const domain of domainKey.split("|")) {
       if (attemptedRef.current.has(domain)) continue;
       attemptedRef.current.add(domain);
-      generate(domain);
+      const cached = generatedCache.get(domain);
+      if (cached) {
+        setRoadmaps((prev) => ({ ...prev, [`sugg-${domain}`]: cached }));
+      } else {
+        generate(domain);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [domainKey]);
 
   // Keep roadmaps of attempted domains even if their domain leaves
@@ -149,7 +169,8 @@ export function SuggestedPlans({
       setFading((prev) => new Set(prev).add(id));
       window.setTimeout(() => {
         setRoadmaps((prev) => {
-          const { [id]: _removed, ...rest } = prev;
+          const rest = { ...prev };
+          delete rest[id];
           return rest;
         });
         setConfirmed((prev) => {
@@ -225,7 +246,7 @@ export function SuggestedPlans({
                       <span className="mt-0.5 font-mono text-[10px] text-primary">
                         {String(j + 1).padStart(2, "0")}
                       </span>
-                      {step}
+                      {step.title}
                     </li>
                   ))}
                 </ol>

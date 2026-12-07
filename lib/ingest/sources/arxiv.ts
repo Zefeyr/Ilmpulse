@@ -3,6 +3,7 @@
 
 import { XMLParser } from "fast-xml-parser";
 
+import type { Domain } from "@/lib/types";
 import type { RawItem, SourceResult } from "@/lib/ingest/types";
 
 const API_URL = "https://export.arxiv.org/api/query";
@@ -95,16 +96,26 @@ function toRawItem(e: ArxivEntry): RawItem {
   };
 }
 
-const DOMAIN_MAP: Record<string, string> = {
+const DOMAIN_MAP: Record<string, Domain> = {
   "cs.AI": "LLMs",
   "cs.LG": "LLMs",
   "cs.CL": "LLMs",
   "cs.CV": "Computer Vision",
   "cs.SE": "Web Dev",
   "cs.CR": "Cybersecurity",
+  "cs.DB": "Databases",
+  "cs.DC": "Hardware & Systems",
+  "cs.AR": "Hardware & Systems",
+  "cs.OS": "Hardware & Systems",
+  "cs.NI": "Hardware & Systems",
+  "eess.SY": "Hardware & Systems",
+  "cs.PL": "Tooling",
+  "cs.RO": "Hardware & Systems",
+  "cs.IR": "Data Engineering",
+  "cs.HC": "Web Dev",
 };
 
-function mapDomains(primary: string, all: string[]): string[] {
+function mapDomains(primary: string, all: string[]): Domain[] {
   const domain = DOMAIN_MAP[primary];
   if (domain) return [domain];
   for (const cat of all) {

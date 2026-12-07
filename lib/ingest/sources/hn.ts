@@ -3,6 +3,7 @@
 // article. We summarize from title + metadata; no arbitrary URL fetching.
 
 import type { RawItem, SourceResult } from "@/lib/ingest/types";
+import { classifyDomains } from "@/lib/ingest/classify";
 
 const BASE = "https://hacker-news.firebaseio.com/v0";
 const MAX_STORIES = 30;
@@ -62,6 +63,7 @@ async function fetchItem(id: number): Promise<HnItem | null> {
 }
 
 function toRawItem(i: HnItem): RawItem {
+  const text = i.text ? stripHtml(i.text) : "";
   return {
     externalId: String(i.id),
     source: "hackernews",
@@ -69,13 +71,15 @@ function toRawItem(i: HnItem): RawItem {
     title: i.title ?? `HN story ${i.id}`,
     url: i.url ?? `https://news.ycombinator.com/item?id=${i.id}`,
     content: [
-      i.text ? stripHtml(i.text) : "",
+      text,
       `Hacker News discussion: ${i.score ?? 0} points, ${i.descendants ?? 0} comments.`,
     ]
       .filter(Boolean)
       .join(" "),
     tags: ["hackernews"],
-    domains: ["Web Dev"],
+    // Per-item keyword classification from title + self-post text; the AI
+    // summarizer overrides when it produces a valid classification.
+    domains: classifyDomains(i.title ?? "", text),
     publishedAt: new Date((i.time ?? Date.now() / 1000) * 1000).toISOString(),
   };
   // host retained in scope for future source labeling

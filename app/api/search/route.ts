@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 
-import { createClient } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/queries/user";
 import { searchArxiv, searchGitHub, searchHackerNews } from "@/lib/ingest/sources/search";
 import type { RawItem } from "@/lib/ingest/types";
 
@@ -17,11 +17,11 @@ const MAX_QUERY_LENGTH = 120;
 const MAX_PER_SOURCE = 10;
 
 export async function GET(req: Request) {
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) {
+  const user = await getAuthUser();
+  if (!user) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   }
+
 
   const q = new URL(req.url).searchParams.get("q")?.trim() ?? "";
   if (q.length < 2) {

@@ -3,7 +3,13 @@
 // empty states, never fabricated data.
 
 import { createClient as createServerClient } from "@/lib/supabase/server";
-import type { LearningPlan, PlanStatus, PlanStats } from "@/lib/types";
+import { getAuthUser } from "@/lib/queries/user";
+import type {
+  LearningPlan,
+  PlanStatus,
+  PlanStats,
+  TaskResource,
+} from "@/lib/types";
 
 interface PlanRow {
   id: string;
@@ -21,6 +27,7 @@ interface PlanRow {
     is_completed: boolean;
     position: number;
     completed_at: string | null;
+    resources: TaskResource[] | null;
   }[];
 }
 
@@ -58,6 +65,9 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
         isCompleted: t.is_completed,
         position: t.position,
         completedAt: t.completed_at,
+        // Migration 0004 may not be applied yet — missing resources render
+        // the step without links (unchanged pre-migration behavior).
+        resources: t.resources ?? null,
       }));
 
     // Reconcile status with the persisted task rows: past races could leave
@@ -76,6 +86,15 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
     // Mastered is sticky — a mastered plan stays mastered even if tasks are
     // later unchecked (matches the UI behavior).
     const status = persisted === "mastered" ? "mastered" : derived;
+    // The archive sorts by when the plan was finished: the last task's
+    // completion time (null when unknown — old rows pre-migration 0003).
+    const completedTimes = tasks
+      .filter((t) => t.isCompleted && t.completedAt)
+      .map((t) => t.completedAt!);
+    const masteredAt =
+      status === "mastered" && completedTimes.length > 0
+        ? completedTimes.sort().slice(-1)[0]
+        : undefined;
 
     return {
       id: row.id,
@@ -90,6 +109,7 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
       domains: [],
       tags: [],
       notes: row.notes,
+      masteredAt,
       tasks,
     };
   });
@@ -100,33 +120,40 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
  * Anonymous visitors resolve to null → empty plans.
  */
 async function fetchPlanRows(): Promise<PlanRow[] | null> {
-  const supabase = await createServerClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return null;
+  const user = await getAuthUser();
+  if (!user) return null;
 
-  const select = (withCompletedAt: boolean) =>
+  const supabase = await createServerClient();
+
+  const select = (withExtras: boolean) =>
     `id, topic, goal, status, is_focus, feed_item_id, notes, created_at,
      checklist_tasks ( id, title, notes, is_completed, position${
-       withCompletedAt ? ", completed_at" : ""
+       withExtras ? ", completed_at, resources" : ""
      } )`;
 
   let { data, error } = await supabase
     .from("learning_plans")
     .select(select(true))
-    .eq("user_id", auth.user.id)
+    .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
-  // Migration 0003 (completed_at) may not be applied yet — degrade stats
-  // to null timestamps instead of blanking the whole board.
-  if (error?.message?.includes("completed_at")) {
+  // Migration 0003/0004 (completed_at, resources) may not be applied yet —
+  // degrade to null timestamps/links instead of blanking the whole board.
+  if (
+    error?.message?.includes("completed_at") ||
+    error?.message?.includes("resources")
+  ) {
     ({ data, error } = await supabase
       .from("learning_plans")
       .select(select(false))
-      .eq("user_id", auth.user.id)
+      .eq("user_id", user.id)
       .order("created_at", { ascending: false }));
     if (!error && data) {
       for (const row of data as unknown as PlanRow[]) {
-        for (const task of row.checklist_tasks ?? []) task.completed_at = null;
+        for (const task of row.checklist_tasks ?? []) {
+          task.completed_at = null;
+          task.resources = null;
+        }
       }
     }
   }

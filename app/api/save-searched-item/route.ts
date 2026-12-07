@@ -9,7 +9,7 @@
 
 import { NextResponse } from "next/server";
 
-import { createClient } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/queries/user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { upsertItems } from "@/lib/ingest/persist";
 import { summarizeItem } from "@/lib/ingest/summarize";
@@ -33,11 +33,11 @@ interface IncomingItem {
 }
 
 export async function POST(req: Request) {
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) {
+  const user = await getAuthUser();
+  if (!user) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   }
+
 
   let body: { item?: IncomingItem };
   try {

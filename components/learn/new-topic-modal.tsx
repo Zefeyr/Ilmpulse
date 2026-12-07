@@ -14,9 +14,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import type { TaskResource } from "@/lib/types";
 
 /** Matches the server-side truncation in createPlan / generate-checklist. */
 const MAX_TOPIC_LENGTH = 200;
+
+export interface GeneratedStep {
+  title: string;
+  resources: TaskResource[];
+}
 
 export function NewTopicModal({
   open,
@@ -25,7 +31,7 @@ export function NewTopicModal({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onGenerate: (topic: string, steps?: string[]) => void;
+  onGenerate: (topic: string, steps?: GeneratedStep[]) => void;
 }) {
   const [topic, setTopic] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -41,7 +47,7 @@ export function NewTopicModal({
         body: JSON.stringify({ topic: trimmed }),
       });
       if (!res.ok) throw new Error(await res.text());
-      const data = (await res.json()) as { steps: string[] };
+      const data = (await res.json()) as { steps: GeneratedStep[] };
       setGenerating(false);
       setTopic("");
       onOpenChange(false);
@@ -65,8 +71,9 @@ export function NewTopicModal({
             Generate Learning Roadmap
           </DialogTitle>
           <DialogDescription className="text-on-surface-variant">
-            Enter a paper, repo, or concept. Ilmpulse auto-generates a 4-step
-            study checklist and adds it to your board.
+            Enter a paper, repo, or concept. Ilmpulse generates a personal
+            learning plan with a step-by-step roadmap and suggested study
+            sources, and adds it to your board.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1">
@@ -79,7 +86,7 @@ export function NewTopicModal({
             placeholder="e.g., Speculative Decoding with Medusa"
             maxLength={MAX_TOPIC_LENGTH}
             className="border-outline-variant bg-surface-container-lowest text-on-surface placeholder:text-muted-foreground"
-            aria-label="Custom topic"
+            aria-label="Learning plan topic"
           />
           <span
             className={cn(
@@ -101,7 +108,7 @@ export function NewTopicModal({
             Cancel
           </Button>
           <Button onClick={handleGenerate} disabled={!topic.trim() || generating}>
-            {generating ? "Generating..." : "Generate Checklist"}
+            {generating ? "Generating..." : "Generate Learning Plan"}
           </Button>
         </DialogFooter>
       </DialogContent>
