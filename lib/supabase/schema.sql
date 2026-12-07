@@ -31,8 +31,13 @@ create table public.checklist_tasks (
   notes text,
   is_completed boolean not null default false,
   position int not null default 0,
+  completed_at timestamptz,
+  resources jsonb, -- AI-suggested study sources: [{ label, url, type }]
   created_at timestamptz default now()
 );
+
+create index if not exists idx_checklist_tasks_user_completed_at
+  on public.checklist_tasks (user_id, completed_at);
 
 -- Enable Row-Level Security (RLS) on all tables
 alter table public.feed_items enable row level security;

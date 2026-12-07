@@ -78,6 +78,23 @@ export interface LearningPlan {
   tasks: ChecklistTask[];
 }
 
+/** How an AI-suggested study resource was classified by the model. */
+export type ResourceType =
+  | "youtube"
+  | "codecademy"
+  | "docs"
+  | "article"
+  | "website"
+  | "course"
+  | "other";
+
+/** One AI-suggested study source attached to a roadmap step. */
+export interface TaskResource {
+  label: string;
+  url: string;
+  type: ResourceType;
+}
+
 /** UI representation of a checklist_tasks row (notes not in DB yet). */
 export interface ChecklistTask {
   id: string;
@@ -88,6 +105,8 @@ export interface ChecklistTask {
   position: number;
   /** Set when the task was checked; drives weekly/streak stats. */
   completedAt?: string | null;
+  /** AI-suggested study sources (jsonb column; null for pre-migration plans). */
+  resources?: TaskResource[] | null;
 }
 
 export interface PlanStats {

@@ -4,7 +4,12 @@
 
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { getAuthUser } from "@/lib/queries/user";
-import type { LearningPlan, PlanStatus, PlanStats } from "@/lib/types";
+import type {
+  LearningPlan,
+  PlanStatus,
+  PlanStats,
+  TaskResource,
+} from "@/lib/types";
 
 interface PlanRow {
   id: string;
@@ -22,6 +27,7 @@ interface PlanRow {
     is_completed: boolean;
     position: number;
     completed_at: string | null;
+    resources: TaskResource[] | null;
   }[];
 }
 
@@ -59,6 +65,9 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
         isCompleted: t.is_completed,
         position: t.position,
         completedAt: t.completed_at,
+        // Migration 0004 may not be applied yet — missing resources render
+        // the step without links (unchanged pre-migration behavior).
+        resources: t.resources ?? null,
       }));
 
     // Reconcile status with the persisted task rows: past races could leave
@@ -106,10 +115,10 @@ async function fetchPlanRows(): Promise<PlanRow[] | null> {
 
   const supabase = await createServerClient();
 
-  const select = (withCompletedAt: boolean) =>
+  const select = (withExtras: boolean) =>
     `id, topic, goal, status, is_focus, feed_item_id, notes, created_at,
      checklist_tasks ( id, title, notes, is_completed, position${
-       withCompletedAt ? ", completed_at" : ""
+       withExtras ? ", completed_at, resources" : ""
      } )`;
 
   let { data, error } = await supabase
@@ -118,9 +127,12 @@ async function fetchPlanRows(): Promise<PlanRow[] | null> {
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
-  // Migration 0003 (completed_at) may not be applied yet — degrade stats
-  // to null timestamps instead of blanking the whole board.
-  if (error?.message?.includes("completed_at")) {
+  // Migration 0003/0004 (completed_at, resources) may not be applied yet —
+  // degrade to null timestamps/links instead of blanking the whole board.
+  if (
+    error?.message?.includes("completed_at") ||
+    error?.message?.includes("resources")
+  ) {
     ({ data, error } = await supabase
       .from("learning_plans")
       .select(select(false))
@@ -128,7 +140,10 @@ async function fetchPlanRows(): Promise<PlanRow[] | null> {
       .order("created_at", { ascending: false }));
     if (!error && data) {
       for (const row of data as unknown as PlanRow[]) {
-        for (const task of row.checklist_tasks ?? []) task.completed_at = null;
+        for (const task of row.checklist_tasks ?? []) {
+          task.completed_at = null;
+          task.resources = null;
+        }
       }
     }
   }

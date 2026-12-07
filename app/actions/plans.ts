@@ -6,7 +6,8 @@
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
-import type { PlanStatus } from "@/lib/types";
+import { getAuthUser } from "@/lib/queries/user";
+import type { PlanStatus, TaskResource } from "@/lib/types";
 
 export interface ActionResult {
   ok: boolean;
@@ -16,10 +17,25 @@ export interface ActionResult {
 
 const STATUSES: PlanStatus[] = ["to_learn", "in_progress", "mastered"];
 
+/** Same validation as the generate-checklist route (client input is untrusted). */
+function sanitizeResources(raw: unknown): TaskResource[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const resources = raw
+    .filter((r): r is Record<string, unknown> => typeof r === "object" && r !== null)
+    .map((r) => ({
+      label: typeof r.label === "string" ? r.label.trim() : "",
+      url: typeof r.url === "string" ? r.url.trim() : "",
+      type: r.type as TaskResource["type"],
+    }))
+    .filter((r) => r.label.length > 0 && /^https?:\/\//.test(r.url))
+    .slice(0, 3);
+  return resources.length > 0 ? resources : null;
+}
+
 /**
- * Inserts a learning plan and its checklist tasks in one go.
- * Accepts the client-side LearningPlan shape (client ids are replaced by
- * database ids) and returns the persisted plan's id.
+ * Inserts a learning plan and its roadmap tasks in one go. Accepts the
+ * client-side LearningPlan shape (client ids are replaced by database ids)
+ * and returns the persisted plan's id.
  */
 export async function createPlan(
   plan: {
@@ -27,24 +43,32 @@ export async function createPlan(
     goal: string | null;
     feedItemId: string | null;
     status: PlanStatus;
-    tasks: { title: string; position: number }[];
+    tasks: {
+      title: string;
+      position: number;
+      resources?: TaskResource[];
+    }[];
   },
 ): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
 
   const topic = plan.topic?.trim().slice(0, 200);
   if (!topic) return { ok: false, error: "topic required" };
   const tasks = (plan.tasks ?? [])
     .filter((t) => typeof t?.title === "string" && t.title.trim().length > 0)
     .slice(0, 10)
-    .map((t, i) => ({ title: t.title.trim().slice(0, 200), position: i }));
+    .map((t, i) => ({
+      title: t.title.trim().slice(0, 200),
+      position: i,
+      resources: sanitizeResources(t.resources),
+    }));
 
   const { data: inserted, error } = await supabase
     .from("learning_plans")
     .insert({
-      user_id: auth.user.id,
+      user_id: user.id,
       feed_item_id: plan.feedItemId,
       topic,
       goal: plan.goal?.slice(0, 500) ?? null,
@@ -60,9 +84,10 @@ export async function createPlan(
     const { error: taskErr } = await supabase.from("checklist_tasks").insert(
       tasks.map((t) => ({
         plan_id: inserted.id,
-        user_id: auth.user.id,
+        user_id: user.id,
         title: t.title,
         position: t.position,
+        resources: t.resources,
       })),
     );
     if (taskErr) {
@@ -92,8 +117,8 @@ export async function toggleTask(
   isCompleted: boolean,
 ): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
 
   const taskRes = await supabase
     .from("checklist_tasks")
@@ -103,7 +128,7 @@ export async function toggleTask(
       completed_at: isCompleted ? new Date().toISOString() : null,
     })
     .eq("id", taskId)
-    .eq("user_id", auth.user.id)
+    .eq("user_id", user.id)
     .select("id");
   if (taskRes.error) {
     return { ok: false, error: taskRes.error.message };
@@ -114,7 +139,7 @@ export async function toggleTask(
     .from("checklist_tasks")
     .select("is_completed")
     .eq("plan_id", planId)
-    .eq("user_id", auth.user.id);
+    .eq("user_id", user.id);
   const rows = tasks ?? [];
   const done = rows.filter((t) => t.is_completed).length;
   const status: PlanStatus =
@@ -128,7 +153,7 @@ export async function toggleTask(
     .from("learning_plans")
     .update({ status })
     .eq("id", planId)
-    .eq("user_id", auth.user.id)
+    .eq("user_id", user.id)
     .select("id");
   if (planRes.error) {
     return { ok: false, error: planRes.error.message };
@@ -143,29 +168,108 @@ export async function savePlanNotes(
   notes: string,
 ): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
 
   const { error } = await supabase
     .from("learning_plans")
     .update({ notes: notes.slice(0, 10_000) })
     .eq("id", planId)
-    .eq("user_id", auth.user.id);
+    .eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/learn");
+  return { ok: true };
+}
+
+/**
+ * Replaces a plan's tasks after an AI chat adjustment: deletes the old
+ * checklist_tasks rows and re-inserts the new roadmap in one action.
+ * Steps whose title is unchanged keep their completed state (and completed
+ * timestamp), so adjustments never wipe progress.
+ */
+export async function updatePlanTasks(
+  planId: string,
+  steps: {
+    title: string;
+    resources?: TaskResource[];
+    isCompleted?: boolean;
+    completedAt?: string | null;
+  }[],
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
+
+  const tasks = (steps ?? [])
+    .filter((s) => typeof s?.title === "string" && s.title.trim().length > 0)
+    .slice(0, 10)
+    .map((s, i) => ({
+      title: s.title.trim().slice(0, 200),
+      position: i,
+      resources: sanitizeResources(s.resources),
+      is_completed: s.isCompleted ?? false,
+      completed_at: s.completedAt ?? null,
+    }));
+  if (tasks.length === 0) return { ok: false, error: "steps required" };
+
+  const del = await supabase
+    .from("checklist_tasks")
+    .delete()
+    .eq("plan_id", planId)
+    .eq("user_id", user.id);
+  if (del.error) return { ok: false, error: del.error.message };
+
+  const ins = await supabase.from("checklist_tasks").insert(
+    tasks.map((t) => ({
+      plan_id: planId,
+      user_id: user.id,
+      title: t.title,
+      position: t.position,
+      resources: t.resources,
+      is_completed: t.is_completed,
+      completed_at: t.completed_at,
+    })),
+  );
+  if (ins.error) return { ok: false, error: ins.error.message };
+
+  revalidatePath("/learn");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Renames a plan (same UPDATE pattern as savePlanNotes; RLS allows it). */
+export async function renamePlan(
+  planId: string,
+  topic: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
+
+  const trimmed = topic?.trim().slice(0, 200);
+  if (!trimmed) return { ok: false, error: "topic required" };
+
+  const { error } = await supabase
+    .from("learning_plans")
+    .update({ topic: trimmed })
+    .eq("id", planId)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/learn");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
 /** Reorders... not needed for MVP — positions are set at creation. */
 export async function deletePlan(planId: string): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
   const { error } = await supabase
     .from("learning_plans")
     .delete()
     .eq("id", planId)
-    .eq("user_id", auth.user.id);
+    .eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/learn");
   revalidatePath("/dashboard");
