@@ -171,11 +171,14 @@ export function LearningHub({
   };
   const startSuggestedPlan = (suggestion: SuggestedPlan) => {
     const id = `plan-${suggestion.id}`;
-    if (plans.some((p) => p.id === id)) return;
+    const topic = `${suggestion.domain} Roadmap`;
+    // Duplicate guard by id (session) and topic (survives reload — the DB
+    // plan reloaded from Supabase has a uuid id, so only topic matches).
+    if (plans.some((p) => p.id === id || p.topic === topic)) return;
     const newPlan: LearningPlan = {
       id,
       feedItemId: null,
-      topic: `${suggestion.domain} Roadmap`,
+      topic,
       goal: suggestion.reason,
       status: "to_learn",
       isFocus: false,
@@ -301,24 +304,40 @@ export function LearningHub({
     return grouped;
   }, [plans]);
 
-  // Anti-overwhelm dedupe: domains the user started this session, and
-  // domains already covered by an active/mastered board plan, are never
-  // re-suggested.
+  // Anti-overwhelm dedupe: domains the user already started (suggested or
+  // custom "{X} Roadmap" plans) and domains covered by board plans are never
+  // re-suggested. Built from plan topics because the DB persists only
+  // topic/goal/status — id prefixes, sourceLabel, tags, and domains are
+  // client-side only and vanish on reload.
+  const ROADMAP_TOPIC_RE = /^(.+) Roadmap$/;
+  const topicDomainOf = (plan: LearningPlan): string | undefined =>
+    plan.tags[0] ?? plan.topic.match(ROADMAP_TOPIC_RE)?.[1];
+
   const startedSuggestedDomains = useMemo(
     () =>
       new Set(
         plans
-          .filter((p) => p.id.startsWith("plan-sugg-") || p.sourceLabel.startsWith("Suggested"))
-          .map((p) => p.tags[0])
+          .filter(
+            (p) =>
+              p.id.startsWith("plan-sugg-") ||
+              p.sourceLabel.startsWith("Suggested") ||
+              ROADMAP_TOPIC_RE.test(p.topic),
+          )
+          .map(topicDomainOf)
           .filter(Boolean) as string[],
       ),
     [plans],
   );
   const activeDomains = useMemo(
     () =>
-      new Set(
-        plans.flatMap((p) => p.domains.length > 0 ? p.domains : []).map(String),
-      ),
+      new Set([
+        ...plans.flatMap((p) =>
+          p.domains.length > 0 ? p.domains.map(String) : [],
+        ),
+        ...plans
+          .map(topicDomainOf)
+          .filter((d): d is string => Boolean(d)),
+      ]),
     [plans],
   );
 
