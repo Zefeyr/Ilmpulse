@@ -1,10 +1,9 @@
-// Feed (Tech Radar) queries backed by live Supabase data. Falls back to the
-// mock fixtures when the feed_items table is empty (e.g. before the first
-// cron ingest run) so demos and local dev keep working.
+// Feed (Tech Radar) queries backed by live Supabase data. An empty table or
+// unconfigured Supabase resolves to an empty feed — the UI shows honest
+// empty states, never fabricated data.
 
 import { createClient } from "@supabase/supabase-js";
 
-import { MOCK_FEED_ITEMS } from "@/lib/mocks/data";
 import type { FeedItem, FeedItemKind, FeedSource } from "@/lib/types";
 
 const SOURCES: FeedSource[] = ["arxiv", "github", "hackernews"];
@@ -38,16 +37,6 @@ export async function getFeedItems(): Promise<FeedItem[]> {
   "use cache";
 
   const rows = await fetchFeedRows();
-
-  // Demo mode: an explicit opt-in env flag restores the mock fixtures so the
-  // UI can be demoed before the first cron ingest lands real rows. Never
-  // show fabricated data in production.
-  if ((!rows || rows.length === 0) && process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
-    return MOCK_FEED_ITEMS.map((item) => ({
-      ...item,
-      publishedLabel: formatRelativeTime(item.publishedAt),
-    }));
-  }
 
   return (rows ?? []).map((row) => ({
     id: row.id,

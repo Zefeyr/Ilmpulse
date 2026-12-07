@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileText,
   SquarePen,
+  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -25,11 +26,13 @@ export function PlanCard({
   sourceRef,
   onToggleTask,
   onOpenNotes,
+  onCancel,
 }: {
   plan: LearningPlan;
   sourceRef?: { title: string; url: string };
   onToggleTask: (planId: string, taskId: string) => void;
   onOpenNotes: (plan: LearningPlan) => void;
+  onCancel?: (planId: string) => void;
 }) {
   const tasks = plan.tasks;
   const done = tasks.filter((t) => t.isCompleted).length;
@@ -64,6 +67,17 @@ export function PlanCard({
           <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
             Active Focus
           </span>
+        )}
+        {onCancel && (
+          <button
+            type="button"
+            onClick={() => onCancel(plan.id)}
+            aria-label={`Cancel ${plan.topic}`}
+            title="Cancel this plan"
+            className="ml-auto flex h-6 w-6 items-center justify-center rounded text-on-surface-variant transition-colors hover:bg-error/10 hover:text-error"
+          >
+            <X size={14} />
+          </button>
         )}
       </header>
 

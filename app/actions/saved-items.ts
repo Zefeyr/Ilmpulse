@@ -14,6 +14,16 @@ export interface ToggleSaveResult {
  * the user's own session so RLS enforces ownership; unauthenticated callers
  * get an explicit error rather than silent success.
  */
+/**
+ * Adds or removes a feed-item bookmark for the signed-in user. Runs through
+ * the user's own session so RLS enforces ownership; unauthenticated callers
+ * get an explicit error rather than silent success.
+ *
+ * No revalidatePath here: the radar UI updates optimistically via the
+ * SavedItemsProvider, and /learn's saved-ids query is dynamic (uncached),
+ * so it already re-resolves on the next navigation. Invalidating the page
+ * on every toggle would thrash the shared feed cache and slow navigation.
+ */
 export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveResult> {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
@@ -44,7 +54,6 @@ export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveRes
       .delete()
       .eq("id", existing.id);
     if (error) return { saved: true, error: error.message };
-    revalidatePath("/learn");
     return { saved: false };
   }
 
@@ -52,6 +61,5 @@ export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveRes
     .from("saved_items")
     .insert({ user_id: auth.user.id, feed_item_id: feedItemId });
   if (error) return { saved: false, error: error.message };
-  revalidatePath("/learn");
   return { saved: true };
 }
