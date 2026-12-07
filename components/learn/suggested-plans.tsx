@@ -82,7 +82,9 @@ export function SuggestedPlans({
 
   useEffect(() => {
     for (const { domain } of topDomains) {
-      if (roadmaps[`sugg-${domain}`] === undefined) continue;
+      // Skip domains already attempted (generating, done, or failed —
+      // failed ones are retried via the Retry button). Fresh domains
+      // (no entry yet) generate here.
       if (roadmaps[`sugg-${domain}`] !== undefined) continue;
       generate(domain);
     }
