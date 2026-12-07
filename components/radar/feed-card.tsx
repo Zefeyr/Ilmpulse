@@ -120,11 +120,15 @@ function MetaLine({ item }: { item: FeedItem }) {
 }
 
 function RepoBody({ item }: { item: FeedItem }) {
+  // Per-repo description: stored source description → AI bullets → fallback.
+  const description =
+    item.description ??
+    item.summaryBullets?.results ??
+    item.summaryBullets?.problem ??
+    "Open the AI breakdown for the full analysis.";
   return (
     <>
-      <p className="text-sm text-on-surface-variant">
-        Type-safe streaming SSR router with end-to-end search-param schemas.
-      </p>
+      <p className="text-sm text-on-surface-variant">{description}</p>
       <div className="rounded border border-outline-variant bg-surface-container-low px-3 py-2">
         <p className="flex items-center gap-1.5 font-mono text-sm text-primary">
           <Star size={14} />

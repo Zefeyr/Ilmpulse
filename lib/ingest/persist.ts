@@ -52,6 +52,9 @@ export async function upsertItems(items: PersistItem[]): Promise<UpsertStats> {
       stars: item.stars ?? null,
       language: item.language ?? null,
       star_velocity: velocity(item, prevStars),
+      // Source description (e.g. GitHub repo "about" text) — the card's
+      // short description when no AI summary exists yet.
+      summary: item.content ?? null,
       summary_bullets: item.summary ?? null,
       checklist_steps: item.checklist ?? null,
       // Mark summarization state only when a summary was actually produced;

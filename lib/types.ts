@@ -29,6 +29,8 @@ export interface FeedItem {
   /** Precomputed relative publish label (e.g. "3 days ago") — avoids
       Date.now() in client components under Cache Components. */
   publishedLabel: string;
+  /** Source-provided description (e.g. GitHub repo "about" text). */
+  description?: string;
   // Repo-specific metrics (not in DB yet)
   starVelocity?: string; // e.g. "+1.8k stars this week"
   starTotal?: string; // e.g. "48.2k total"
