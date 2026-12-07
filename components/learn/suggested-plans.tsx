@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, LoaderCircle, Sparkles, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,10 @@ export function SuggestedPlans({
     Record<string, string[] | null | undefined>
   >({});
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  // Tracks domains whose generation already started, so the transient
+  // empty→loaded churn of the saved-items provider can't re-trigger or
+  // unmount cards mid-generation (the "flash then vanish" bug).
+  const attemptedRef = useRef<Set<string>>(new Set());
 
   const topDomains = useMemo(() => {
     const counts = new Map<string, number>();
@@ -55,8 +59,9 @@ export function SuggestedPlans({
       .slice(0, MAX_SUGGESTIONS);
   }, [savedItems, startedDomains, activeDomains]);
 
-  // Generate each domain's roadmap lazily, one request per domain, on mount
-  // or retry. roadmap state: null = generating, undefined = failed.
+  // Generate each domain's roadmap once per mount, keyed on a stable string
+  // of the domain list so provider churn doesn't re-fire or cancel requests.
+  const domainKey = topDomains.map((d) => d.domain).join("|");
   const generate = (domain: string) => {
     const id = `sugg-${domain}`;
     setRoadmaps((prev) => ({ ...prev, [id]: null }));
@@ -79,34 +84,42 @@ export function SuggestedPlans({
         setRoadmaps((prev) => ({ ...prev, [id]: undefined }));
       });
   };
-
   useEffect(() => {
-    for (const { domain } of topDomains) {
-      // Skip domains already attempted (generating, done, or failed —
-      // failed ones are retried via the Retry button). Fresh domains
-      // (no entry yet) generate here.
-      if (roadmaps[`sugg-${domain}`] !== undefined) continue;
+    if (!domainKey) return;
+    for (const domain of domainKey.split("|")) {
+      if (attemptedRef.current.has(domain)) continue;
+      attemptedRef.current.add(domain);
       generate(domain);
     }
-    // roadmaps intentionally excluded: generate once per domain set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topDomains]);
+  }, [domainKey]);
 
-  // Failed suggestions stay visible with a retry affordance.
-  const suggestions = topDomains
-    .map(({ domain, saves }) => ({
-      id: `sugg-${domain}`,
-      domain,
-      reason: `Because you saved ${saves} ${domain} item${saves === 1 ? "" : "s"}`,
-      roadmap: roadmaps[`sugg-${domain}`],
-    }))
-    .filter((s) => !dismissed.has(s.id) && s.roadmap !== undefined);
+  // Keep roadmaps of attempted domains even if their domain leaves
+  // topDomains temporarily (provider churn) — cards stay put.
+  const suggestions = Object.entries(roadmaps)
+    .filter(([id]) => !dismissed.has(id))
+    .map(([id, roadmap]) => {
+      const domain = id.replace(/^sugg-/, "");
+      const saves =
+        savedItems.flatMap((i) => i.domains).filter((d) => d === domain)
+          .length || 1;
+      return {
+        id,
+        domain,
+        reason: `Because you saved ${saves} ${domain} item${saves === 1 ? "" : "s"}`,
+        roadmap,
+      };
+    })
+    .filter((s) => s.roadmap !== undefined) as SuggestedPlan[];
 
-  const generating = topDomains.some(
-    ({ domain }) => roadmaps[`sugg-${domain}`] === null,
-  );
+  const generating = Object.values(roadmaps).some((r) => r === null);
 
-  if (savedItems.length === 0 || (suggestions.length === 0 && !generating)) {
+  // Stay mounted while anything is generating — hiding mid-generation is
+  // what caused the flash-then-vanish behavior.
+  if (savedItems.length === 0 && !generating) {
+    return null;
+  }
+  if (!generating && suggestions.length === 0) {
     return null;
   }
 

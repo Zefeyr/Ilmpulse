@@ -13,6 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+/** Matches the server-side truncation in createPlan / generate-checklist. */
+const MAX_TOPIC_LENGTH = 200;
 
 export function NewTopicModal({
   open,
@@ -65,14 +69,29 @@ export function NewTopicModal({
             study checklist and adds it to your board.
           </DialogDescription>
         </DialogHeader>
-        <Input
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
-          placeholder="e.g., Speculative Decoding with Medusa"
-          className="border-outline-variant bg-surface-container-lowest text-on-surface placeholder:text-muted-foreground"
-          aria-label="Custom topic"
-        />
+        <div className="flex flex-col gap-1">
+          <Input
+            value={topic}
+            onChange={(e) =>
+              setTopic(e.target.value.slice(0, MAX_TOPIC_LENGTH))
+            }
+            onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
+            placeholder="e.g., Speculative Decoding with Medusa"
+            maxLength={MAX_TOPIC_LENGTH}
+            className="border-outline-variant bg-surface-container-lowest text-on-surface placeholder:text-muted-foreground"
+            aria-label="Custom topic"
+          />
+          <span
+            className={cn(
+              "self-end font-mono text-[11px]",
+              topic.length >= MAX_TOPIC_LENGTH
+                ? "text-error"
+                : "text-on-surface-variant/70",
+            )}
+          >
+            {topic.length}/{MAX_TOPIC_LENGTH}
+          </span>
+        </div>
         <DialogFooter className="gap-2">
           <Button
             variant="outline"
