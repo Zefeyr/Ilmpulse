@@ -202,6 +202,7 @@ Ilmpulse was built with Malaysia's Personal Data Protection Act 2010 in mind:
 ## 👥 Team
 
 Built during Build Week (1–8 December 2026) by the MysteryHumanRevamp team
+
 AI & data ingestion, Tech Radar frontend, and Learning Hub frontend &
 real-user validation.
 
