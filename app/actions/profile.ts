@@ -6,6 +6,7 @@
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/queries/user";
 
 export interface ActionResult {
   ok: boolean;
@@ -18,8 +19,8 @@ const MIN_PASSWORD_LENGTH = 8;
 /** Updates the signed-in user's display name (auth user_metadata.full_name). */
 export async function updateDisplayName(name: string): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
 
   const trimmed = name.trim().slice(0, MAX_NAME_LENGTH);
   if (!trimmed) return { ok: false, error: "name required" };
@@ -37,8 +38,8 @@ export async function updateDisplayName(name: string): Promise<ActionResult> {
 /** Changes the signed-in user's password (session-based update). */
 export async function changePassword(newPassword: string): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth?.user) return { ok: false, error: "unauthenticated" };
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "unauthenticated" };
 
   if (newPassword.length < MIN_PASSWORD_LENGTH) {
     return { ok: false, error: "password must be at least 8 characters" };
