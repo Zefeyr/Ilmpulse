@@ -81,6 +81,13 @@ To trigger a manual ingest run:
 curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/ingest
 ```
 
+To re-classify domains on feed rows the ingest budget never revisits (after a
+taxonomy change; needs the Supabase env vars from `.env.local` in the shell):
+
+```bash
+env $(grep -v '^#' .env.local | xargs) npx tsx scripts/backfill-domains.mts
+```
+
 ## Team
 
 Built during Build Week (1–8 December 2026) by the ILMPulse team — infra/auth, AI & data ingestion, Tech Radar frontend, and Learning Hub frontend & real-user validation.

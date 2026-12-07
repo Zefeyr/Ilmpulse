@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownUp, LoaderCircle, Search } from "lucide-react";
+import { ArrowDownUp, Search } from "lucide-react";
 
 import { FeedCard } from "@/components/radar/feed-card";
 import { DetailDrawer } from "@/components/radar/detail-drawer";
 import { Input } from "@/components/ui/input";
 import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
+import { DOMAINS } from "@/lib/types";
 import type { Domain, FeedItem } from "@/lib/types";
 
 type SearchResultItem = Pick<
@@ -19,14 +20,10 @@ type SearchResultItem = Pick<
   fromSearch: true;
 };
 
-const DOMAIN_FILTERS: readonly (Domain | "All")[] = [
-  "All",
-  "LLMs",
-  "Web Dev",
-  "DevOps",
-  "Computer Vision",
-  "Cybersecurity",
-] as const;
+// Full shared taxonomy in stable order (see DOMAINS in lib/types.ts) — the
+// pill row lists every domain so the filter set is predictable; counts come
+// from real data below.
+const DOMAIN_FILTERS: readonly (Domain | "All")[] = ["All", ...DOMAINS];
 
 type CategoryFilter = "all" | FeedItem["source"];
 type SortMode = "newest" | "popular";

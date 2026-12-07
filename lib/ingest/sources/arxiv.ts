@@ -102,6 +102,16 @@ const DOMAIN_MAP: Record<string, string> = {
   "cs.CV": "Computer Vision",
   "cs.SE": "Web Dev",
   "cs.CR": "Cybersecurity",
+  "cs.DB": "Databases",
+  "cs.DC": "Hardware & Systems",
+  "cs.AR": "Hardware & Systems",
+  "cs.OS": "Hardware & Systems",
+  "cs.NI": "Hardware & Systems",
+  "eess.SY": "Hardware & Systems",
+  "cs.PL": "Tooling",
+  "cs.RO": "Hardware & Systems",
+  "cs.IR": "Data Engineering",
+  "cs.HC": "Web Dev",
 };
 
 function mapDomains(primary: string, all: string[]): string[] {

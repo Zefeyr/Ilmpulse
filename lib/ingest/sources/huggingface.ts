@@ -3,6 +3,7 @@
 // feed lacks. No auth; response includes abstracts.
 
 import type { RawItem, SourceResult } from "@/lib/ingest/types";
+import { classifyDomains } from "@/lib/ingest/classify";
 
 const API_URL = "https://huggingface.co/api/daily_papers";
 const KEEP_ITEMS = 10;
@@ -73,6 +74,7 @@ function unwrap(entry: HfPaper): ResolvedPaper | null {
 }
 
 function toRawItem(p: ResolvedPaper): RawItem {
+  const summary = collapse(p.summary ?? "");
   return {
     // Prefix the arXiv-style id so HF and arXiv entries for the same paper
     // collide on the title-dedupe pass, not the (source, external_id) key.
@@ -81,9 +83,11 @@ function toRawItem(p: ResolvedPaper): RawItem {
     kind: "paper",
     title: collapse(p.title),
     url: `https://huggingface.co/papers/${p.id}`,
-    content: collapse(p.summary ?? ""),
+    content: summary,
     tags: ["huggingface-daily"],
-    domains: ["LLMs"],
+    // Per-paper classification from title + abstract — HF Daily Papers is
+    // ML-heavy but not exclusively LLMs (vision, audio, systems papers appear).
+    domains: classifyDomains(p.title, summary),
     publishedAt: p.publishedAt
       ? new Date(p.publishedAt).toISOString()
       : new Date().toISOString(),

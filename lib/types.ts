@@ -10,7 +10,31 @@ export type Domain =
   | "Web Dev"
   | "DevOps"
   | "Computer Vision"
-  | "Cybersecurity";
+  | "Cybersecurity"
+  | "Databases"
+  | "Data Engineering"
+  | "Hardware & Systems"
+  | "Tooling"
+  | "Privacy & Regulation";
+
+/**
+ * Single source of truth for the domain taxonomy: the summarizer prompt
+ * allow-list and validate() filter, adapter mapping tables, the HN keyword
+ * classifier, and the radar domain filter pills all derive from this list.
+ * Keep the order stable — it is the pill display order.
+ */
+export const DOMAINS: readonly Domain[] = [
+  "LLMs",
+  "Web Dev",
+  "DevOps",
+  "Computer Vision",
+  "Cybersecurity",
+  "Databases",
+  "Data Engineering",
+  "Hardware & Systems",
+  "Tooling",
+  "Privacy & Regulation",
+] as const;
 
 export type FeedItemKind = "paper" | "repo" | "architecture";
 
