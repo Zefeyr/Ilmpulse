@@ -16,6 +16,7 @@ interface FeedRow {
   title: string;
   url: string;
   kind: string | null;
+  summary: string | null;
   summary_bullets: {
     problem?: string;
     innovation?: string;
@@ -49,6 +50,7 @@ export async function getFeedItems(): Promise<FeedItem[]> {
     kind: KINDS.includes(row.kind as FeedItemKind)
       ? (row.kind as FeedItemKind)
       : "architecture",
+    description: row.summary ?? undefined,
     summaryBullets: row.summary_bullets
       ? {
           problem: row.summary_bullets.problem ?? "",
