@@ -77,38 +77,59 @@ export async function createPlan(
   return { ok: true, id: inserted.id };
 }
 
-/** Persists a single task's completed state and the resulting plan status. */
+/**
+ * Persists a single task's completed state, then derives the plan status
+ * from the database's own task rows (server is the authority — a client-
+ * computed status can be stale under concurrent toggles).
+ */
 export async function toggleTask(
   planId: string,
   taskId: string,
   isCompleted: boolean,
-  newStatus: PlanStatus,
 ): Promise<ActionResult> {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth?.user) return { ok: false, error: "unauthenticated" };
 
-  const [taskRes, planRes] = await Promise.all([
-    supabase
-      .from("checklist_tasks")
-      .update({ is_completed: isCompleted })
-      .eq("id", taskId)
-      .eq("user_id", auth.user.id)
-      .select("id"),
-    supabase
-      .from("learning_plans")
-      .update({ status: newStatus })
-      .eq("id", planId)
-      .eq("user_id", auth.user.id)
-      .select("id"),
-  ]);
-
-  if (taskRes.error || planRes.error) {
-    return {
-      ok: false,
-      error: taskRes.error?.message ?? planRes.error?.message ?? "update failed",
-    };
+  const taskRes = await supabase
+    .from("checklist_tasks")
+    .update({
+      is_completed: isCompleted,
+      // Timestamp drives weekly-completion + streak stats.
+      completed_at: isCompleted ? new Date().toISOString() : null,
+    })
+    .eq("id", taskId)
+    .eq("user_id", auth.user.id)
+    .select("id");
+  if (taskRes.error) {
+    return { ok: false, error: taskRes.error.message };
   }
+
+  // Derive status from the persisted task rows, not from the client.
+  const { data: tasks } = await supabase
+    .from("checklist_tasks")
+    .select("is_completed")
+    .eq("plan_id", planId)
+    .eq("user_id", auth.user.id);
+  const rows = tasks ?? [];
+  const done = rows.filter((t) => t.is_completed).length;
+  const status: PlanStatus =
+    rows.length === 0 || done === 0
+      ? "to_learn"
+      : done === rows.length
+        ? "mastered"
+        : "in_progress";
+
+  const planRes = await supabase
+    .from("learning_plans")
+    .update({ status })
+    .eq("id", planId)
+    .eq("user_id", auth.user.id)
+    .select("id");
+  if (planRes.error) {
+    return { ok: false, error: planRes.error.message };
+  }
+
   revalidatePath("/learn");
   revalidatePath("/dashboard");
   return { ok: true };

@@ -84,6 +84,8 @@ export interface ChecklistTask {
   notes: string | null;
   isCompleted: boolean;
   position: number;
+  /** Set when the task was checked; drives weekly/streak stats. */
+  completedAt?: string | null;
 }
 
 export interface PlanStats {

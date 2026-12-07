@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import {
   BookMarked,
   ExternalLink,
@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
 import { useSavedItems } from "@/lib/saved-items";
-import { createPlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
+import { createPlan, deletePlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
 import { cn } from "@/lib/utils";
 import type {
   ChecklistTask,
@@ -27,7 +27,7 @@ import type {
   LearningPlan,
   PlanStats,
 } from "@/lib/types";
-import type { PlanSuggestion } from "@/lib/mocks/data";
+import type { SuggestedPlan } from "@/components/learn/suggested-plans";
 
 const KANBAN_COLUMNS = [
   { status: "to_learn", label: "To Learn", dot: "bg-outline" },
@@ -39,7 +39,8 @@ const KANBAN_COLUMNS = [
  * Kanban transition rule: checking the first task starts a plan
  * (to_learn → in_progress); completing every task masters it
  * (→ mastered, stamped with today's date); unchecking any task after
- * that reverts to in_progress. Client-side only until persistence lands.
+ * that reverts to in_progress. The server re-derives status from task
+ * rows on persist; this keeps the optimistic local view consistent.
  */
 function deriveStatus(
   plan: LearningPlan,
@@ -53,13 +54,6 @@ function deriveStatus(
   }
   return "in_progress";
 }
-
-/** Notes/snippet extras for vault items that have richer material saved. */
-const VAULT_EXTRAS: Record<string, string> = {
-  "deepseek-r1": "Includes 2 markdown notes & GRPO reward snippet.",
-  "vllm-project/vllm-v2": "Docker Compose quickstart & RDMA KV-cache flags.",
-  dinov3: "Zero-shot segmentation benchmark notes & weights link.",
-};
 
 /** AI checklist steps when provided; template fallback otherwise. */
 function buildCustomTasks(
@@ -108,7 +102,7 @@ export function LearningHub({
     LearningPlan["status"] | null
   >(null);
   const [, startTransition] = useTransition();
-  let customSeq = initialPlans.length;
+  const customSeq = useRef(initialPlans.length);
 
   const flash = (status: LearningPlan["status"]) => {
     setTab("board");
@@ -127,7 +121,12 @@ export function LearningHub({
   };
 
   const toggleTask = (planId: string, taskId: string) => {
-    let resultingStatus: LearningPlan["status"] | null = null;
+    // Compute the optimistic result synchronously from current state —
+    // the updater passed to setPlans must not be the source of the
+    // persisted status (it can race under startTransition).
+    const target = plans.find((p) => p.id === planId);
+    const task = target?.tasks.find((t) => t.id === taskId);
+    if (!target || !task) return;
 
     setPlans((prev) =>
       prev.map((plan) => {
@@ -142,28 +141,22 @@ export function LearningHub({
           status === "mastered" && plan.status !== "mastered"
             ? new Date().toISOString()
             : plan.masteredAt;
-        resultingStatus = status;
 
         return { ...plan, tasks, status, masteredAt };
       }),
     );
 
-    // Persist only database-backed plans (mock-plan ids like "plan-custom-*"
-    // belong to the demo fallback and are not writable).
+    // Persist only database-backed plans (client-generated ids like
+    // "plan-custom-*"/"plan-sugg-*" are persisted by createPlan separately).
     if (!planId.startsWith("plan-")) {
-      const target = plans.find((p) => p.id === planId);
-      const task = target?.tasks.find((t) => t.id === taskId);
-      if (target && task) {
-        startTransition(async () => {
-          const result = await toggleTaskAction(
-            planId,
-            taskId,
-            !task.isCompleted,
-            resultingStatus ?? target.status,
-          );
-          if (!result.ok) console.warn("[plans] toggleTask:", result.error);
-        });
-      }
+      startTransition(async () => {
+        const result = await toggleTaskAction(
+          planId,
+          taskId,
+          !task.isCompleted,
+        );
+        if (!result.ok) console.warn("[plans] toggleTask:", result.error);
+      });
     }
   };
 
@@ -176,35 +169,78 @@ export function LearningHub({
     setVaultItem(item);
     setVaultOpen(true);
   };
-  const startSuggestedPlan = (suggestion: PlanSuggestion) => {
-    const id = `plan-sugg-${suggestion.id}`;
+  const startSuggestedPlan = (suggestion: SuggestedPlan) => {
+    const id = `plan-${suggestion.id}`;
     if (plans.some((p) => p.id === id)) return;
-    setPlans((prev) => [
-      {
-        id,
-        feedItemId: null,
-        topic: suggestion.topic,
-        goal: suggestion.reason,
-        status: "to_learn",
-        isFocus: false,
-        sourceLabel: suggestion.sourceLabel,
-        domains: [suggestion.domain],
-        tags: [suggestion.domain],
-        tasks: suggestion.roadmap.map((title, i) => ({
-          id: `${id}-task-${i}`,
-          planId: id,
-          title,
-          notes: null,
-          isCompleted: false,
-          position: i,
+    const newPlan: LearningPlan = {
+      id,
+      feedItemId: null,
+      topic: `${suggestion.domain} Roadmap`,
+      goal: suggestion.reason,
+      status: "to_learn",
+      isFocus: false,
+      sourceLabel: "Suggested • AI Generated",
+      domains: [suggestion.domain as LearningPlan["domains"][number]],
+      tags: [suggestion.domain],
+      tasks: suggestion.roadmap.map((title, i) => ({
+        id: `${id}-task-${i}`,
+        planId: id,
+        title,
+        notes: null,
+        isCompleted: false,
+        position: i,
+      })),
+    };
+    setPlans((prev) => [newPlan, ...prev]);
+
+    // Persist when the user is signed in; anonymous users keep the
+    // session-only demo behavior.
+    startTransition(async () => {
+      const result = await createPlan({
+        topic: newPlan.topic,
+        goal: newPlan.goal,
+        feedItemId: newPlan.feedItemId,
+        status: newPlan.status,
+        tasks: newPlan.tasks.map((t) => ({
+          title: t.title,
+          position: t.position,
         })),
-      },
-      ...prev,
-    ]);
+      });
+      if (!result.ok) {
+        console.warn("[plans] createPlan:", result.error);
+      } else if (result.id) {
+        // Re-key client ids to the database ids so subsequent toggles persist.
+        setPlans((prev) =>
+          prev.map((p) =>
+            p.id === id
+              ? {
+                  ...p,
+                  id: result.id!,
+                  tasks: p.tasks.map((t, i) => ({
+                    ...t,
+                    id: `${result.id}-task-${i}`,
+                    planId: result.id!,
+                  })),
+                }
+              : p,
+          ),
+        );
+      }
+    });
+  };
+
+  const cancelPlan = (planId: string) => {
+    setPlans((prev) => prev.filter((p) => p.id !== planId));
+    if (!planId.startsWith("plan-")) {
+      startTransition(async () => {
+        const result = await deletePlan(planId);
+        if (!result.ok) console.warn("[plans] deletePlan:", result.error);
+      });
+    }
   };
 
   const addCustomTopic = (topic: string, steps?: string[]) => {
-    const id = `plan-custom-${++customSeq}`;
+    const id = `plan-custom-${++customSeq.current}`;
     const newPlan: LearningPlan = {
       id,
       feedItemId: null,
@@ -265,25 +301,40 @@ export function LearningHub({
     return grouped;
   }, [plans]);
 
-  // Topics mastered + weekly completion derive from live board state so the
-  // tiles react immediately; streak needs completed-task history that only
-  // exists once the backend lands, so it stays on the mock for now.
+  // Anti-overwhelm dedupe: domains the user started this session, and
+  // domains already covered by an active/mastered board plan, are never
+  // re-suggested.
+  const startedSuggestedDomains = useMemo(
+    () =>
+      new Set(
+        plans
+          .filter((p) => p.id.startsWith("plan-sugg-") || p.sourceLabel.startsWith("Suggested"))
+          .map((p) => p.tags[0])
+          .filter(Boolean) as string[],
+      ),
+    [plans],
+  );
+  const activeDomains = useMemo(
+    () =>
+      new Set(
+        plans.flatMap((p) => p.domains.length > 0 ? p.domains : []).map(String),
+      ),
+    [plans],
+  );
+
+  // Topics Mastered derives from live board state so the tile reacts to
+  // mastering immediately. Weekly completion + streak are time-based server
+  // stats (driven by task completed_at timestamps) and deliberately NOT
+  // derived from the board — mastering a plan must never reset them.
   const liveStats = useMemo(() => {
-    const active = [...byStatus.to_learn, ...byStatus.in_progress];
-    const stepsTotal = active.reduce((sum, p) => sum + p.tasks.length, 0);
-    const stepsDone = active.reduce(
-      (sum, p) => sum + p.tasks.filter((t) => t.isCompleted).length,
-      0,
-    );
     return {
       topicsMastered:
         stats.topicsMastered - (initialPlans.filter((p) => p.status === "mastered").length) + byStatus.mastered.length,
-      stepsDone,
-      stepsTotal,
-      weeklyCompletionPct:
-        stepsTotal === 0 ? 0 : Math.round((stepsDone / stepsTotal) * 100),
+      stepsDone: stats.weeklyStepsDone,
+      stepsTotal: stats.weeklyStepsTotal,
+      weeklyCompletionPct: stats.weeklyCompletionPct,
     };
-  }, [byStatus, stats.topicsMastered, initialPlans]);
+  }, [byStatus, stats, initialPlans]);
 
   const startNextPlan = () => {
     const next = byStatus.to_learn[0];
@@ -452,6 +503,7 @@ export function LearningHub({
                         sourceRef={sourceRefFor(plan)}
                         onToggleTask={toggleTask}
                         onOpenNotes={openNotes}
+                        onCancel={cancelPlan}
                       />
                     ))}
                   </div>
@@ -462,7 +514,11 @@ export function LearningHub({
         </TabsContent>
 
         <TabsContent value="vault" className="mt-5 flex flex-col gap-8">
-          <SuggestedPlans onStart={startSuggestedPlan} />
+          <SuggestedPlans
+            startedDomains={startedSuggestedDomains}
+            activeDomains={activeDomains}
+            onStart={startSuggestedPlan}
+          />
 
           <section className="flex flex-col gap-4">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
@@ -517,8 +573,8 @@ export function LearningHub({
                         {item.title}
                       </button>
                       <p className="text-xs text-on-surface-variant">
-                        {VAULT_EXTRAS[item.externalId] ??
-                          item.domains.map((d) => `#${d}`).join(" ")}
+                        {item.domains.map((d) => `#${d}`).join(" ") ||
+                          item.tags.map((t) => `#${t}`).join(" ")}
                       </p>
                       <div className="mt-auto flex items-center gap-2 pt-1">
                         <Button

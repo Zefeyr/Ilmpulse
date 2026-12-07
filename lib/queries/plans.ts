@@ -1,8 +1,7 @@
 // Learning plan queries backed by live Supabase data (private per user via
-// RLS). Falls back to the mock fixtures when the user is anonymous or
-// Supabase is unconfigured, so the UI never breaks during demos.
+// RLS). Anonymous or failed reads resolve to empty — the UI shows honest
+// empty states, never fabricated data.
 
-import { MOCK_LEARNING_PLANS, MOCK_PLAN_STATS } from "@/lib/mocks/data";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import type { LearningPlan, PlanStatus, PlanStats } from "@/lib/types";
 
@@ -21,6 +20,7 @@ interface PlanRow {
     notes: string | null;
     is_completed: boolean;
     position: number;
+    completed_at: string | null;
   }[];
 }
 
@@ -28,29 +28,26 @@ const STATUSES: PlanStatus[] = ["to_learn", "in_progress", "mastered"];
 
 export async function getLearningPlans(): Promise<LearningPlan[]> {
   const rows = await fetchPlanRows();
+  return mapPlanRows(rows);
+}
 
-  // Demo mode only: signed-out/failed reads return an empty list in
-  // production — never fabricated personal data.
-  if (!rows && process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
-    return MOCK_LEARNING_PLANS;
-  }
+/**
+ * One-fetch plan+stats read for pages that need both — avoids the duplicate
+ * auth/query round trips of calling getLearningPlans() + getPlanStats()
+ * separately (each of those re-fetches rows).
+ */
+export async function getPlansWithStats(): Promise<{
+  plans: LearningPlan[];
+  stats: PlanStats;
+}> {
+  const rows = await fetchPlanRows();
+  const plans = mapPlanRows(rows);
+  return { plans, stats: computeStats(plans) };
+}
 
-  return (rows ?? []).map((row): LearningPlan => ({
-    id: row.id,
-    feedItemId: row.feed_item_id,
-    topic: row.topic,
-    goal: row.goal,
-    status: STATUSES.includes(row.status as PlanStatus)
-      ? (row.status as PlanStatus)
-      : "to_learn",
-    isFocus: row.is_focus ?? false,
-    // Mock-driven label the UI still expects; the real linked source title
-    // resolves from feed_item_id via sourceRefFor in the hub.
-    sourceLabel: row.feed_item_id ? "From Tech Radar" : "Custom Topic",
-    domains: [],
-    tags: [],
-    notes: row.notes,
-    tasks: (row.checklist_tasks ?? [])
+function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
+  return (rows ?? []).map((row): LearningPlan => {
+    const tasks = (row.checklist_tasks ?? [])
       .slice()
       .sort((a, b) => a.position - b.position)
       .map((t) => ({
@@ -60,53 +57,116 @@ export async function getLearningPlans(): Promise<LearningPlan[]> {
         notes: t.notes,
         isCompleted: t.is_completed,
         position: t.position,
-      })),
-  }));
+        completedAt: t.completed_at,
+      }));
+
+    // Reconcile status with the persisted task rows: past races could leave
+    // learning_plans.status out of sync (all checked but status lagging).
+    // Task state is the source of truth for column placement.
+    const done = tasks.filter((t) => t.isCompleted).length;
+    const derived: PlanStatus =
+      tasks.length === 0 || done === 0
+        ? "to_learn"
+        : done === tasks.length
+          ? "mastered"
+          : "in_progress";
+    const persisted = STATUSES.includes(row.status as PlanStatus)
+      ? (row.status as PlanStatus)
+      : "to_learn";
+    // Mastered is sticky — a mastered plan stays mastered even if tasks are
+    // later unchecked (matches the UI behavior).
+    const status = persisted === "mastered" ? "mastered" : derived;
+
+    return {
+      id: row.id,
+      feedItemId: row.feed_item_id,
+      topic: row.topic,
+      goal: row.goal,
+      status,
+      isFocus: row.is_focus ?? false,
+      // The real linked source title resolves from feed_item_id via
+      // sourceRefFor in the hub.
+      sourceLabel: row.feed_item_id ? "From Tech Radar" : "Custom Topic",
+      domains: [],
+      tags: [],
+      notes: row.notes,
+      tasks,
+    };
+  });
 }
 
 /**
  * Plans are private (RLS), so this must use the cookie-backed SSR client.
- * Anonymous visitors resolve to null → mock fallback in getLearningPlans.
+ * Anonymous visitors resolve to null → empty plans.
  */
 async function fetchPlanRows(): Promise<PlanRow[] | null> {
   const supabase = await createServerClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth?.user) return null;
 
-  const { data, error } = await supabase
+  const select = (withCompletedAt: boolean) =>
+    `id, topic, goal, status, is_focus, feed_item_id, notes, created_at,
+     checklist_tasks ( id, title, notes, is_completed, position${
+       withCompletedAt ? ", completed_at" : ""
+     } )`;
+
+  let { data, error } = await supabase
     .from("learning_plans")
-    .select(
-      `id, topic, goal, status, is_focus, feed_item_id, notes, created_at,
-       checklist_tasks ( id, title, notes, is_completed, position )`,
-    )
+    .select(select(true))
     .eq("user_id", auth.user.id)
     .order("created_at", { ascending: false });
+
+  // Migration 0003 (completed_at) may not be applied yet — degrade stats
+  // to null timestamps instead of blanking the whole board.
+  if (error?.message?.includes("completed_at")) {
+    ({ data, error } = await supabase
+      .from("learning_plans")
+      .select(select(false))
+      .eq("user_id", auth.user.id)
+      .order("created_at", { ascending: false }));
+    if (!error && data) {
+      for (const row of data as unknown as PlanRow[]) {
+        for (const task of row.checklist_tasks ?? []) task.completed_at = null;
+      }
+    }
+  }
 
   if (error || !data) return null;
   return data as unknown as PlanRow[];
 }
 
 export async function getPlanStats(): Promise<PlanStats> {
-  const plans = await getLearningPlans();
-  const anonymous =
-    plans.length === 0 && (await fetchPlanRows()) === null;
+  return computeStats(await getLearningPlans());
+}
 
-  // Demo mode only (see getLearningPlans).
-  if (anonymous && process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
-    return MOCK_PLAN_STATS;
-  }
+const WEEK_MS = 7 * 24 * 3600 * 1000;
 
+/**
+ * Weekly completion = tasks completed in the last 7 days relative to the
+ * work available that week (completed-in-window + still-unfinished tasks on
+ * non-mastered plans). Time-based, so mastering a plan never resets it.
+ */
+function computeStats(plans: LearningPlan[]): PlanStats {
   const mastered = plans.filter((p) => p.status === "mastered").length;
-  const allTasks = plans.flatMap((p) => p.tasks);
-  const done = allTasks.filter((t) => t.isCompleted).length;
+
+  const now = Date.now();
+  const doneThisWeek = plans.flatMap((p) => p.tasks).filter(
+    (t) =>
+      t.completedAt && now - new Date(t.completedAt).getTime() <= WEEK_MS,
+  ).length;
+  const openTasks = plans
+    .filter((p) => p.status !== "mastered")
+    .flatMap((p) => p.tasks)
+    .filter((t) => !t.isCompleted).length;
+  const weeklyTotal = doneThisWeek + openTasks;
 
   return {
     topicsMastered: mastered,
-    streakDays: computeStreak(plans),
+    streakDays: computeStreak(plans, now),
     weeklyCompletionPct:
-      allTasks.length === 0 ? 0 : Math.round((done / allTasks.length) * 100),
-    weeklyStepsDone: done,
-    weeklyStepsTotal: allTasks.length,
+      weeklyTotal === 0 ? 0 : Math.round((doneThisWeek / weeklyTotal) * 100),
+    weeklyStepsDone: doneThisWeek,
+    weeklyStepsTotal: weeklyTotal,
   };
 }
 
@@ -116,10 +176,23 @@ export async function getPlanCount(): Promise<number> {
 }
 
 /** Streak = consecutive days (back from today) with a completed task. */
-function computeStreak(plans: LearningPlan[]): number {
-  // checklist_tasks has no completion timestamp in the MVP schema, so we
-  // approximate: a streak exists while any task is completed. Add a
-  // completed_at column when history analytics matter.
-  const hasDone = plans.some((p) => p.tasks.some((t) => t.isCompleted));
-  return hasDone ? 1 : 0;
+function computeStreak(plans: LearningPlan[], now: number): number {
+  const dayKeys = new Set(
+    plans
+      .flatMap((p) => p.tasks)
+      .filter((t) => t.completedAt)
+      .map((t) => new Date(t.completedAt!).toISOString().slice(0, 10)),
+  );
+  if (dayKeys.size === 0) return 0;
+
+  let streak = 0;
+  const cursor = new Date(now);
+  for (;;) {
+    // Day keys are UTC-based; server local time is acceptable for MVP stats.
+    const key = cursor.toISOString().slice(0, 10);
+    if (!dayKeys.has(key)) break;
+    streak += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
 }
