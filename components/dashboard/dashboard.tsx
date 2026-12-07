@@ -8,11 +8,13 @@ import {
   Inbox,
   Lightbulb,
   Radar as RadarIcon,
+  Zap,
 } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { WeeklyNews as WeeklyNewsSection } from "@/components/dashboard/weekly-news";
+import { StatTile } from "@/components/dashboard/stat-tile";
 import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
 import { useSavedItems } from "@/lib/saved-items";
 import { useScrollReveal } from "@/lib/hooks/use-scroll-reveal";
@@ -41,9 +43,63 @@ export function Dashboard({
   topWeekly: FeedItem[];
 }) {
   const revealRef = useScrollReveal<HTMLDivElement>();
+  const weeklyPct =
+    data.weeklyStepsTotal === 0
+      ? 0
+      : Math.round((data.weeklyStepsDone / data.weeklyStepsTotal) * 100);
 
   return (
     <div ref={revealRef} className="flex flex-col gap-8">
+      {/* Greeting + stats row */}
+      <div className="flex flex-col gap-4">
+        {data.userName && (
+          <h1 className="anim-enter font-display text-2xl font-bold text-on-surface">
+            Welcome back, {data.userName}
+          </h1>
+        )}
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="anim-enter" style={{ animationDelay: "80ms" }}>
+            <StatTile
+              icon={<Zap size={18} className="text-primary" />}
+              label="Learning Streak"
+              value={`${data.streakDays} Day${data.streakDays === 1 ? "" : "s"}`}
+              valueClassName="text-primary"
+              hint="Consecutive days with at least one completed step"
+            />
+          </div>
+          <div className="anim-enter" style={{ animationDelay: "140ms" }}>
+            <StatTile
+              icon={
+                <span className="font-mono text-xs text-secondary">
+                  {data.weeklyStepsDone}/{data.weeklyStepsTotal}
+                </span>
+              }
+              label="Weekly Completion"
+              value={`${weeklyPct}%`}
+              valueClassName="text-secondary"
+              hint="Click to open your learning board"
+              onClick={() => (window.location.href = "/learn")}
+            >
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-highest">
+                <div
+                  className="h-full rounded-full bg-secondary"
+                  style={{ width: `${weeklyPct}%` }}
+                />
+              </div>
+            </StatTile>
+          </div>
+          <div className="anim-enter" style={{ animationDelay: "200ms" }}>
+            <StatTile
+              icon={<RadarIcon size={18} className="text-secondary" />}
+              label="New Signals Today"
+              value={String(data.newSignalsToday)}
+              hint="Click to browse the Tech Radar"
+              onClick={() => (window.location.href = "/radar")}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Hero: the week's top signals, AI-ranked */}
       <WeeklyNewsSection items={topWeekly} />
 
