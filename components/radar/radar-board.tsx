@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownUp, LoaderCircle, Search } from "lucide-react";
+import { ArrowDownUp, Radar as RadarIcon, Search, X } from "lucide-react";
 
 import { FeedCard } from "@/components/radar/feed-card";
 import { DetailDrawer } from "@/components/radar/detail-drawer";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,15 @@ const DOMAIN_FILTERS: readonly (Domain | "All")[] = [
   "Computer Vision",
   "Cybersecurity",
 ] as const;
+
+/** Chart-token color per domain for the distribution strip (chart-1..5). */
+const DOMAIN_CHART_COLOR: Record<Domain, string> = {
+  LLMs: "bg-chart-1",
+  "Web Dev": "bg-chart-2",
+  DevOps: "bg-chart-3",
+  "Computer Vision": "bg-chart-4",
+  Cybersecurity: "bg-chart-5",
+};
 
 type CategoryFilter = "all" | FeedItem["source"];
 type SortMode = "newest" | "popular";
@@ -393,6 +403,68 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         </div>
       </header>
 
+      {/* Domain distribution strip: share of items per domain in the active
+          category. Clicking a segment applies that domain filter. */}
+      {domainCounts.subsetTotal > 0 && (
+        <div
+          className="anim-enter flex flex-col gap-2"
+          style={{ animationDelay: "160ms" }}
+        >
+          <div
+            className="flex h-3 w-full overflow-hidden rounded-full bg-surface-container-high"
+            role="img"
+            aria-label="Signal distribution across domains"
+          >
+            {DOMAIN_FILTERS.filter((f): f is Domain => f !== "All").map((d) => {
+              const count = domainCounts.counts.get(d) ?? 0;
+              if (count === 0) return null;
+              const pct = (count / domainCounts.subsetTotal) * 100;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  title={`${d}: ${count} signal${count === 1 ? "" : "s"}`}
+                  aria-label={`Filter by ${d} (${count} signals)`}
+                  onClick={() => {
+                    setDomain(d);
+                    setPage(1);
+                  }}
+                  style={{ width: `${pct}%` }}
+                  className={cn(
+                    "h-full min-w-[2%] transition-all duration-300",
+                    DOMAIN_CHART_COLOR[d],
+                    domain === d
+                      ? "opacity-100 ring-1 ring-inset ring-on-surface/40"
+                      : "opacity-80 hover:opacity-100",
+                  )}
+                />
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {DOMAIN_FILTERS.filter((f): f is Domain => f !== "All").map((d) => {
+              const count = domainCounts.counts.get(d) ?? 0;
+              if (count === 0) return null;
+              return (
+                <span
+                  key={d}
+                  className="flex items-center gap-1.5 text-[11px] text-on-surface-variant"
+                >
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      DOMAIN_CHART_COLOR[d],
+                    )}
+                  />
+                  {d}
+                  <span className="font-mono opacity-70">{count}</span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {webSearching && (
         <p className="text-center text-xs text-on-surface-variant">
           Searching the web for “{query.trim()}”...
@@ -402,9 +474,30 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         <p className="text-center text-xs text-on-surface-variant">{webError}</p>
       )}
       {merged.length === 0 ? (
-        <p className="py-16 text-center text-sm text-on-surface-variant">
-          No signals match your filters.
-        </p>
+        <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-outline-variant bg-surface-container-low px-6 py-12 text-center">
+          <RadarIcon size={24} className="text-on-surface-variant" />
+          <p className="text-sm font-medium text-on-surface">
+            No signals match your filters
+          </p>
+          <p className="max-w-sm text-xs text-on-surface-variant">
+            Try a broader search or clear the filters to see everything the
+            pipeline has picked up.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-1 gap-1.5 border-outline-variant bg-surface-container-low text-xs text-on-surface-variant hover:border-primary/60 hover:text-primary"
+            onClick={() => {
+              setQuery("");
+              setCategory("all");
+              setDomain("All");
+              setPage(1);
+            }}
+          >
+            <X size={13} />
+            Clear filters
+          </Button>
+        </div>
       ) : (
         <>
           <div
