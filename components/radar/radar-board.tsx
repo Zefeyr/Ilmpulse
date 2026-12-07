@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, LoaderCircle, Search } from "lucide-react";
 
 import { FeedCard } from "@/components/radar/feed-card";
@@ -69,7 +69,8 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
   const [selected, setSelected] = useState<FeedItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { savedIds, toggleSave } = useSavedItems();
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [page, setPage] = useState(1);
+  const feedTopRef = useRef<HTMLDivElement | null>(null);
   const [webResults, setWebResults] = useState<SearchResultItem[] | null>(null);
   const [webSearching, setWebSearching] = useState(false);
   const [webError, setWebError] = useState<string | null>(null);
@@ -105,6 +106,11 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
     }, 600);
     return () => clearTimeout(timer);
   }, [query]);
+
+  // A new search (query or arriving web results) starts a fresh result set.
+  useEffect(() => {
+    setPage(1);
+  }, [query, webResults]);
 
   // Global counts — computed from all items so the numbers stay rock-stable
   // no matter which domain/search filters are active. The grid still filters.
@@ -242,8 +248,37 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
     }
   };
 
-  const visible = merged.slice(0, visibleCount);
-  const hidden = merged.length - visible.length;
+  // Numbered pagination over the merged list; clamped so a shrinking list
+  // (filters/search) can never leave the user on an empty page.
+  const totalPages = Math.max(1, Math.ceil(merged.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visible = merged.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
+  const goToPage = (p: number) => {
+    const next = Math.min(Math.max(1, p), totalPages);
+    setPage(next);
+    feedTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  /** Compact page list: 1 … around-current … last (max 7 entries). */
+  const pageList = (current: number, total: number): (number | "…")[] => {
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages = new Set<number>([1, total, current - 1, current, current + 1]);
+    const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+    const list: (number | "…")[] = [];
+    let prev = 0;
+    for (const p of sorted) {
+      if (p - prev > 1) list.push("…");
+      list.push(p);
+      prev = p;
+    }
+    return list;
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -291,7 +326,7 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
                 aria-selected={active}
                 onClick={() => {
                   setCategory(tab.key);
-                  setVisibleCount(PAGE_SIZE);
+                  setPage(1);
                 }}
                 className={cn(
                   "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-200",
@@ -319,7 +354,10 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
                 key={filter}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setDomain(filter)}
+                onClick={() => {
+                  setDomain(filter);
+                  setPage(1);
+                }}
                 className={cn(
                   "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-200",
                   active
@@ -340,9 +378,10 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                setSortMode((m) => (m === "newest" ? "popular" : "newest"))
-              }
+              onClick={() => {
+                setSortMode((m) => (m === "newest" ? "popular" : "newest"));
+                setPage(1);
+              }}
               aria-label={`Sorted by ${sortMode === "newest" ? "newest first" : "popularity"}. Activate to switch.`}
               className="flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-low px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors duration-200 hover:border-outline hover:text-on-surface"
             >
@@ -368,7 +407,10 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div
+            ref={feedTopRef}
+            className="grid scroll-mt-16 grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+          >
             {visible.map((item, index) => (
               <div
                 key={item.id}
@@ -385,15 +427,55 @@ export function RadarBoard({ items }: { items: FeedItem[] }) {
             ))}
           </div>
 
-          {hidden > 0 && (
-            <button
-              type="button"
-              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-              className="flex w-fit items-center gap-2 self-center rounded-full border border-outline-variant bg-surface-container-low px-4 py-2 text-xs font-medium text-on-surface-variant transition-colors duration-200 hover:border-outline hover:text-on-surface"
+          {totalPages > 1 && (
+            <nav
+              aria-label="Feed pagination"
+              className="flex items-center justify-center gap-1.5"
             >
-              <LoaderCircle size={13} />
-              Load {Math.min(hidden, PAGE_SIZE)} more
-            </button>
+              <button
+                type="button"
+                onClick={() => goToPage(currentPage - 1)}
+                disabled={currentPage === 1}
+                aria-label="Previous page"
+                className="flex h-8 items-center rounded-full border border-outline-variant bg-surface-container-low px-3 text-xs font-medium text-on-surface-variant transition-colors duration-200 hover:border-outline hover:text-on-surface disabled:pointer-events-none disabled:opacity-40"
+              >
+                Prev
+              </button>
+              {pageList(currentPage, totalPages).map((p, i) =>
+                p === "…" ? (
+                  <span
+                    key={`ellipsis-${i}`}
+                    className="px-1 text-xs text-on-surface-variant"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => goToPage(p)}
+                    aria-current={p === currentPage ? "page" : undefined}
+                    className={cn(
+                      "flex h-8 w-8 items-center justify-center rounded-full border text-xs font-mono transition-colors duration-200",
+                      p === currentPage
+                        ? "border-primary/60 bg-primary/10 text-primary"
+                        : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline hover:text-on-surface",
+                    )}
+                  >
+                    {p}
+                  </button>
+                ),
+              )}
+              <button
+                type="button"
+                onClick={() => goToPage(currentPage + 1)}
+                disabled={currentPage === totalPages}
+                aria-label="Next page"
+                className="flex h-8 items-center rounded-full border border-outline-variant bg-surface-container-low px-3 text-xs font-medium text-on-surface-variant transition-colors duration-200 hover:border-outline hover:text-on-surface disabled:pointer-events-none disabled:opacity-40"
+              >
+                Next
+              </button>
+            </nav>
           )}
         </>
       )}
