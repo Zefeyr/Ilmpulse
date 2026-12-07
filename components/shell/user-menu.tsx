@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -40,6 +40,12 @@ export function UserMenu({ user }: { user: UserMenuUser }) {
           )}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="gap-2">
+          <a href="/settings">
+            <Settings size={16} />
+            Settings
+          </a>
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void logout()} className="gap-2">
           <LogOut size={16} />
           Log out

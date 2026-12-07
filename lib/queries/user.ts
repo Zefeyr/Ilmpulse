@@ -17,7 +17,11 @@ export async function getCurrentUser(): Promise<UserInfo | null> {
 
   const claims = data.claims as {
     email?: string;
-    user_metadata?: { full_name?: string; name?: string };
+    user_metadata?: {
+      full_name?: string;
+      name?: string;
+      pdpa_accepted_at?: string;
+    };
   };
 
   const name =
@@ -30,6 +34,7 @@ export async function getCurrentUser(): Promise<UserInfo | null> {
     name,
     initials: deriveInitials(name),
     email: claims.email ?? null,
+    pdpaConsentAt: claims.user_metadata?.pdpa_accepted_at ?? null,
   };
 }
 

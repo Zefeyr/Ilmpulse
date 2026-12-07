@@ -33,6 +33,8 @@ export interface UserInfo {
   name: string;
   initials: string;
   email: string | null;
+  /** PDPA consent timestamp from auth metadata (settings display). */
+  pdpaConsentAt?: string | null;
 }
 
 export function SidebarNav({
