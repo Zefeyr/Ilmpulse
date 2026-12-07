@@ -60,14 +60,19 @@ for (const row of (rows ?? []) as Row[]) {
 let changed = 0;
 for (let i = 0; i < updates.length; i += 100) {
   const batch = updates.slice(i, i + 100);
-  const { error: updateErr } = await supabase
-    .from("feed_items")
-    .upsert(batch, { onConflict: "id" });
-  if (updateErr) {
-    console.error(`update failed (batch ${i / 100}):`, updateErr.message);
-    process.exit(1);
+  for (const { id, domains } of batch) {
+    // upsert() replaces the whole row and nulls untouched columns; update()
+    // writes only the domains column.
+    const { error: updateErr } = await supabase
+      .from("feed_items")
+      .update({ domains })
+      .eq("id", id);
+    if (updateErr) {
+      console.error(`update failed (${id}):`, updateErr.message);
+      process.exit(1);
+    }
+    changed += 1;
   }
-  changed += batch.length;
 }
 
 console.log(`backfill done: ${changed} of ${(rows ?? []).length} rows re-classified`);
