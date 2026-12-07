@@ -201,8 +201,24 @@ export function RoadmapDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 border-outline-variant bg-surface-container-low sm:max-w-xl">
         <DialogHeader className="gap-1">
-          {renaming ? (
-            <div className="flex items-center gap-2 pr-8">
+          {/* The title stays mounted (visually hidden while renaming) so the
+              dialog's a11y tree always has a DialogTitle for Radix. */}
+          <DialogTitle className={cn("flex items-center gap-2 pr-8 font-display text-lg font-bold text-on-surface", renaming && "sr-only")}>
+            <span title={plan.topic}>{plan.topic}</span>
+            {!renaming && (
+              <button
+                type="button"
+                onClick={startRename}
+                aria-label={`Rename ${plan.topic}`}
+                title="Rename this plan"
+                className="text-on-surface-variant transition-colors hover:text-primary"
+              >
+                <Pencil size={14} />
+              </button>
+            )}
+          </DialogTitle>
+          {renaming && (
+            <div className="flex items-center gap-2">
               <Input
                 autoFocus
                 value={renameDraft}
@@ -229,19 +245,6 @@ export function RoadmapDialog({
                 Cancel
               </Button>
             </div>
-          ) : (
-            <DialogTitle className="flex items-center gap-2 pr-8 font-display text-lg font-bold text-on-surface">
-              <span title={plan.topic}>{plan.topic}</span>
-              <button
-                type="button"
-                onClick={startRename}
-                aria-label={`Rename ${plan.topic}`}
-                title="Rename this plan"
-                className="text-on-surface-variant transition-colors hover:text-primary"
-              >
-                <Pencil size={14} />
-              </button>
-            </DialogTitle>
           )}
           <DialogDescription className="flex items-center gap-2 text-xs text-on-surface-variant">
             <span>{plan.sourceLabel}</span>
@@ -278,7 +281,9 @@ export function RoadmapDialog({
                 {task.resources && task.resources.length > 0 && (
                   <div className="flex flex-wrap gap-x-3 gap-y-1 pl-2">
                     {task.resources.map((r) => {
-                      const meta = RESOURCE_META[r.type];
+                      // Defensive: a bad type slipping through validation
+                      // (or pre-validation rows) must not crash the board.
+                      const meta = RESOURCE_META[r.type] ?? RESOURCE_META.other;
                       return (
                         <a
                           key={r.url}

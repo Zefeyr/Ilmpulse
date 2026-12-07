@@ -1,6 +1,6 @@
 "use client";
 
-import { Code, ExternalLink, FileText, SquarePen } from "lucide-react";
+import { Code, ExternalLink, FileText, SquarePen, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,18 +22,21 @@ export function PlanCard({
   sourceRef,
   onOpenRoadmap,
   onOpenNotes,
+  onCancel,
 }: {
   plan: LearningPlan;
   sourceRef?: { title: string; url: string };
   onOpenRoadmap: (plan: LearningPlan) => void;
   onOpenNotes: (plan: LearningPlan) => void;
+  /** Removes the plan (client + DB via deletePlan); undefined hides the X. */
+  onCancel?: (planId: string) => void;
 }) {
   const tasks = plan.tasks;
   const done = tasks.filter((t) => t.isCompleted).length;
   const pct = tasks.length === 0 ? 100 : Math.round((done / tasks.length) * 100);
 
   if (plan.status === "mastered") {
-    return <MasteredCard plan={plan} onOpenRoadmap={onOpenRoadmap} />;
+    return <MasteredCard plan={plan} onOpenRoadmap={onOpenRoadmap} onCancel={onCancel} />;
   }
 
   return (
@@ -57,6 +60,17 @@ export function PlanCard({
           <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
             Active Focus
           </span>
+        )}
+        {onCancel && (
+          <button
+            type="button"
+            onClick={() => onCancel(plan.id)}
+            aria-label={`Cancel ${plan.topic}`}
+            title="Cancel this plan"
+            className="ml-auto flex h-6 w-6 items-center justify-center rounded text-on-surface-variant transition-colors hover:bg-error/10 hover:text-error"
+          >
+            <X size={14} />
+          </button>
         )}
       </header>
 
@@ -132,9 +146,11 @@ export function PlanCard({
 function MasteredCard({
   plan,
   onOpenRoadmap,
+  onCancel,
 }: {
   plan: LearningPlan;
   onOpenRoadmap: (plan: LearningPlan) => void;
+  onCancel?: (planId: string) => void;
 }) {
   return (
     <article className="card-glow flex flex-col gap-3 rounded-md border border-outline-variant bg-surface-container p-5">
@@ -143,6 +159,17 @@ function MasteredCard({
         <span className="text-xs text-on-surface-variant">
           {plan.sourceLabel}
         </span>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={() => onCancel(plan.id)}
+            aria-label={`Cancel ${plan.topic}`}
+            title="Cancel this plan"
+            className="ml-auto flex h-6 w-6 items-center justify-center rounded text-on-surface-variant transition-colors hover:bg-error/10 hover:text-error"
+          >
+            <X size={14} />
+          </button>
+        )}
       </header>
       <button
         type="button"

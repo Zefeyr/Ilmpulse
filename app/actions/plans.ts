@@ -17,6 +17,16 @@ export interface ActionResult {
 
 const STATUSES: PlanStatus[] = ["to_learn", "in_progress", "mastered"];
 
+const RESOURCE_TYPES = new Set<string>([
+  "youtube",
+  "codecademy",
+  "docs",
+  "article",
+  "website",
+  "course",
+  "other",
+] satisfies TaskResource["type"][]);
+
 /** Same validation as the generate-checklist route (client input is untrusted). */
 function sanitizeResources(raw: unknown): TaskResource[] | null {
   if (!Array.isArray(raw) || raw.length === 0) return null;
@@ -25,7 +35,10 @@ function sanitizeResources(raw: unknown): TaskResource[] | null {
     .map((r) => ({
       label: typeof r.label === "string" ? r.label.trim() : "",
       url: typeof r.url === "string" ? r.url.trim() : "",
-      type: r.type as TaskResource["type"],
+      type:
+        typeof r.type === "string" && RESOURCE_TYPES.has(r.type)
+          ? (r.type as TaskResource["type"])
+          : "other",
     }))
     .filter((r) => r.label.length > 0 && /^https?:\/\//.test(r.url))
     .slice(0, 3);

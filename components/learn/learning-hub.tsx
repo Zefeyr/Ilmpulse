@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
 import { useSavedItems } from "@/lib/saved-items";
-import { createPlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
+import { createPlan, deletePlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
 import { cn } from "@/lib/utils";
 import type {
   ChecklistTask,
@@ -240,6 +240,16 @@ export function LearningHub({
         );
       }
     });
+  };
+
+  const cancelPlan = (planId: string) => {
+    setPlans((prev) => prev.filter((p) => p.id !== planId));
+    if (!planId.startsWith("plan-")) {
+      startTransition(async () => {
+        const result = await deletePlan(planId);
+        if (!result.ok) console.warn("[plans] deletePlan:", result.error);
+      });
+    }
   };
 
   const openRoadmap = (plan: LearningPlan) => {
@@ -552,6 +562,7 @@ export function LearningHub({
                         sourceRef={sourceRefFor(plan)}
                         onOpenRoadmap={openRoadmap}
                         onOpenNotes={openNotes}
+                        onCancel={cancelPlan}
                       />
                     ))}
                   </div>
