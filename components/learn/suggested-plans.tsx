@@ -101,6 +101,8 @@ export function SuggestedPlans({
   // Keep roadmaps of attempted domains even if their domain leaves
   // topDomains temporarily (provider churn) — cards stay put. Started
   // cards stay visible in their confirmation state until faded out.
+  // Dedupe-authoritative: started/active domains can never render here
+  // regardless of state timing.
   const suggestions = Object.entries(roadmaps)
     .filter(
       ([id]) => !dismissed.has(id) && (!fading.has(id) || confirmed.has(id)),
@@ -117,7 +119,12 @@ export function SuggestedPlans({
         roadmap,
       };
     })
-    .filter((s) => s.roadmap !== undefined) as SuggestedPlan[];
+    .filter(
+      (s) =>
+        s.roadmap !== undefined &&
+        !startedDomains.has(s.domain) &&
+        !activeDomains.has(s.domain),
+    ) as SuggestedPlan[];
 
   const generating = Object.values(roadmaps).some((r) => r === null);
   const confirming = [...confirmed].filter((id) => !fading.has(id));
@@ -135,10 +142,16 @@ export function SuggestedPlans({
     const id = suggestion.id;
     setConfirmed((prev) => new Set(prev).add(id));
     onStart(suggestion);
-    // Acknowledge, then fade the card away (dedupe keeps it off the list).
+    // Acknowledge, then fade the card away and drop its roadmap — without
+    // removing the roadmap entry the filter would re-admit the started card
+    // once confirmed/fading flags cleared.
     window.setTimeout(() => {
       setFading((prev) => new Set(prev).add(id));
       window.setTimeout(() => {
+        setRoadmaps((prev) => {
+          const { [id]: _removed, ...rest } = prev;
+          return rest;
+        });
         setConfirmed((prev) => {
           const next = new Set(prev);
           next.delete(id);
