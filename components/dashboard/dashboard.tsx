@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
 import {
   ArrowRight,
+  Bookmark,
+  BookmarkCheck,
   Check,
+  Inbox,
   Lightbulb,
-  Plus,
   Radar as RadarIcon,
 } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { KIND_META, KIND_OF } from "@/components/radar/kind-meta";
+import { WeeklyNews as WeeklyNewsSection } from "@/components/dashboard/weekly-news";
+import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
+import { useSavedItems } from "@/lib/saved-items";
 import { useScrollReveal } from "@/lib/hooks/use-scroll-reveal";
 import { cn } from "@/lib/utils";
 import type { FeedItem, LearningPlan } from "@/lib/types";
@@ -30,42 +33,33 @@ export interface DashboardData {
   }[];
 }
 
-export function Dashboard({ data }: { data: DashboardData }) {
-  const { userName, streakDays, weeklyStepsDone, weeklyStepsTotal } = data;
+export function Dashboard({
+  data,
+  topWeekly,
+}: {
+  data: DashboardData;
+  topWeekly: FeedItem[];
+}) {
   const revealRef = useScrollReveal<HTMLDivElement>();
 
   return (
     <div ref={revealRef} className="flex flex-col gap-8">
-      <header className="anim-enter flex items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-bold">
-            Welcome back{userName ? `, ${userName}` : ""}
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant">
-            {streakDays}-day learning streak • {weeklyStepsDone}/
-            {weeklyStepsTotal} weekly steps done • {data.newSignalsToday} new
-            signals today
-          </p>
-        </div>
-      </header>
+      {/* Hero: the week's top signals, AI-ranked */}
+      <WeeklyNewsSection items={topWeekly} />
 
-      {/* Top row: Ongoing Learning Plan + Workflow Ideas */}
-      <div className="grid gap-8 xl:grid-cols-3">
-        <div
-          className="anim-enter xl:col-span-2 [&>section]:h-full"
-          style={{ animationDelay: "80ms" }}
-        >
-          <OngoingPlans plans={data.ongoingPlans} />
-        </div>
-        <div className="anim-enter" style={{ animationDelay: "120ms" }}>
-          <WorkflowIdeas />
-        </div>
+      {/* Ongoing Learning */}
+      <div className="anim-enter xl:col-span-3" style={{ animationDelay: "80ms" }}>
+        <OngoingPlans plans={data.ongoingPlans} />
       </div>
 
       {/* Bottom row: Latest News + You Might Like */}
       <div className="grid gap-8 xl:grid-cols-3">
-        <LatestNews items={data.latestNews} />
-        <Recommendations recommendations={data.recommendations} />
+        <div className="anim-enter xl:col-span-2" style={{ animationDelay: "120ms" }}>
+          <LatestNews items={data.latestNews} />
+        </div>
+        <div className="anim-enter" style={{ animationDelay: "160ms" }}>
+          <Recommendations recommendations={data.recommendations} />
+        </div>
       </div>
     </div>
   );
@@ -101,23 +95,43 @@ function SectionHeader({
 
 function OngoingPlans({ plans }: { plans: LearningPlan[] }) {
   return (
-    <section className="flex flex-col gap-4 xl:col-span-2">
+    <section className="flex flex-col gap-4">
       <SectionHeader
         icon={<Lightbulb size={18} className="text-primary" />}
         title="Ongoing Learning"
         link={{ href: "/learn", label: "Open Learning Hub" }}
       />
-      <div className="grid gap-4 md:grid-cols-2">
-        {plans.slice(0, 2).map((plan, i) => (
-          <div
-            key={plan.id}
-            className="anim-enter"
-            style={{ animationDelay: `${160 + i * 80}ms` }}
+      {plans.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-outline-variant bg-surface-container-low px-6 py-10 text-center">
+          <Inbox size={24} className="text-on-surface-variant" />
+          <p className="text-sm font-medium text-on-surface">
+            No active plans yet
+          </p>
+          <p className="max-w-sm text-xs text-on-surface-variant">
+            Save a paper or repo from the Tech Radar and start a suggested
+            plan — your learning board will appear here.
+          </p>
+          <Link
+            href="/radar"
+            className="mt-1 flex items-center gap-1 text-xs font-medium text-secondary hover:underline"
           >
-            <PlanSummaryCard plan={plan} />
-          </div>
-        ))}
-      </div>
+            Browse the Tech Radar
+            <ArrowRight size={12} />
+          </Link>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {plans.slice(0, 2).map((plan, i) => (
+            <div
+              key={plan.id}
+              className="anim-enter"
+              style={{ animationDelay: `${160 + i * 80}ms` }}
+            >
+              <PlanSummaryCard plan={plan} />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -170,97 +184,57 @@ function PlanSummaryCard({ plan }: { plan: LearningPlan }) {
   );
 }
 
-const WORKFLOW_IDEAS = [
-  {
-    title: "Today's 15-Min Streak Goal",
-    description: "Complete 1 checklist step to extend your streak.",
-    cta: "Enable",
-  },
-  {
-    title: "Skill Balance Radar",
-    description: "Your #DevOps skills are surging — add 1 #Cybersecurity item.",
-    cta: "Enable",
-  },
-  {
-    title: "Auto-Queue High Velocity",
-    description: "Auto-save repos gaining +1k stars/week tagged #LLMs.",
-    cta: "Enable",
-  },
-];
-
-function WorkflowIdeas() {
-  const [enabled, setEnabled] = useState<Record<string, boolean>>({});
+function LatestNews({ items }: { items: FeedItem[] }) {
+  const { savedIds, toggleSave } = useSavedItems();
 
   return (
     <section className="flex flex-col gap-4">
-      <SectionHeader
-        icon={<Lightbulb size={18} className="text-tertiary" />}
-        title="Workflow Ideas"
-      />
-      <div className="flex flex-col gap-3">
-        {WORKFLOW_IDEAS.map((idea, i) => {
-          const active = !!enabled[idea.title];
-          return (
-            <article
-              key={idea.title}
-              className="anim-enter flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline"
-              style={{ animationDelay: `${160 + i * 60}ms` }}
-            >
-              <h3 className="text-sm font-semibold text-on-surface">
-                {idea.title}
-              </h3>
-              <p className="text-xs text-on-surface-variant">
-                {idea.description}
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-pressed={active}
-                onClick={() =>
-                  setEnabled((prev) => ({ ...prev, [idea.title]: !active }))
-                }
-                className={cn(
-                  "w-fit gap-1.5 border-outline-variant transition-all duration-200",
-                  active
-                    ? "border-primary/60 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
-                    : "bg-surface-container-low text-on-surface-variant hover:text-on-surface",
-                )}
-              >
-                {active && <Check size={13} />}
-                {active ? "Active" : idea.cta}
-              </Button>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function LatestNews({ items }: { items: FeedItem[] }) {
-  return (
-    <section className="flex flex-col gap-4 xl:col-span-2">
       <SectionHeader
         icon={<RadarIcon size={18} className="text-secondary" />}
         title="Latest News Feed"
         link={{ href: "/radar", label: "View All Tech Radar" }}
       />
-      <div className="flex flex-col gap-3">
-        {items.slice(0, 3).map((item, i) => (
-          <div
-            key={item.id}
-            data-reveal
-            style={{ "--reveal-delay": `${i * 100}ms` } as React.CSSProperties}
-          >
-            <NewsRow item={item} />
-          </div>
-        ))}
-      </div>
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-outline-variant bg-surface-container-low px-6 py-10 text-center">
+          <Inbox size={24} className="text-on-surface-variant" />
+          <p className="text-sm font-medium text-on-surface">
+            No signals yet
+          </p>
+          <p className="max-w-sm text-xs text-on-surface-variant">
+            The AI pipeline publishes new papers, repos, and news daily —
+            check back soon or browse the Tech Radar.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {items.slice(0, 3).map((item, i) => (
+            <div
+              key={item.id}
+              data-reveal
+              style={{ "--reveal-delay": `${i * 100}ms` } as React.CSSProperties}
+            >
+              <NewsRow
+                item={item}
+                saved={savedIds.has(item.id)}
+                onToggleSave={() => toggleSave(item.id)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
-function NewsRow({ item }: { item: FeedItem }) {
+function NewsRow({
+  item,
+  saved,
+  onToggleSave,
+}: {
+  item: FeedItem;
+  saved: boolean;
+  onToggleSave: () => void;
+}) {
   const kind = KIND_OF[item.source];
   const meta = KIND_META[kind];
 
@@ -277,21 +251,33 @@ function NewsRow({ item }: { item: FeedItem }) {
             <meta.icon size={12} />
             {meta.label}
           </span>
+          <span className="text-muted-foreground">
+            {SOURCE_LABEL[item.source]} • {item.publishedLabel}
+          </span>
         </p>
         <h3 className="mt-1 truncate font-display text-sm font-bold text-on-surface">
           {item.title}
         </h3>
         <p className="mt-0.5 line-clamp-1 text-xs text-on-surface-variant">
-          {item.summaryBullets?.results ?? item.tradeOff ?? "Trending repo — open the Radar for details."}
+          {item.description ??
+            item.summaryBullets?.results ??
+            item.tradeOff ??
+            "Open the Radar for the full breakdown."}
         </p>
       </div>
       <Button
         variant="outline"
         size="icon"
-        aria-label={`Add ${item.title} to learning plan`}
-        className="h-9 w-9 shrink-0 rounded border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-200 hover:border-primary/60 hover:text-primary"
+        aria-label={saved ? `Unsave ${item.title}` : `Save ${item.title}`}
+        title={saved ? "Saved" : "Save News"}
+        aria-pressed={saved}
+        onClick={onToggleSave}
+        className={cn(
+          "h-9 w-9 shrink-0 rounded border-outline-variant bg-surface-container-low transition-colors duration-200 hover:border-primary/60 hover:text-primary",
+          saved && "border-primary/60 text-primary",
+        )}
       >
-        <Plus size={15} />
+        {saved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
       </Button>
     </article>
   );
@@ -302,7 +288,7 @@ function Recommendations({
 }: {
   recommendations: DashboardData["recommendations"];
 }) {
-  const [added, setAdded] = useState<Record<string, boolean>>({});
+  const { savedIds, toggleSave } = useSavedItems();
 
   return (
     <section className="flex flex-col gap-4">
@@ -312,7 +298,7 @@ function Recommendations({
       />
       <div className="flex flex-col gap-3">
         {recommendations.map(({ reason, item }, i) => {
-          const isAdded = !!added[item.id];
+          const isSaved = savedIds.has(item.id);
           const kind = KIND_OF[item.source];
           const meta = KIND_META[kind];
           return (
@@ -321,41 +307,38 @@ function Recommendations({
               data-reveal
               style={{ "--reveal-delay": `${i * 100}ms` } as React.CSSProperties}
             >
-            <article
-              className="card-glow-blue flex h-full flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline"
-            >
-              <span className={cn("text-xs font-medium", meta.text)}>
-                {reason}
-              </span>
-              <h3
-                className={cn(
-                  "font-display text-sm font-bold",
-                  meta.text,
-                )}
-              >
-                {item.title}
-              </h3>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-on-surface-variant">
-                  {meta.label} • {item.publishedLabel}
+              <article className="card-glow-blue flex h-full flex-col gap-2 rounded-md border border-outline-variant bg-surface-container p-4 transition-colors duration-300 hover:border-outline">
+                <span className={cn("text-xs font-medium", meta.text)}>
+                  {reason}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAdded((prev) => ({ ...prev, [item.id]: !isAdded }))
-                  }
+                <h3
                   className={cn(
-                    "flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors duration-200",
-                    isAdded
-                      ? "bg-primary/15 text-primary"
-                      : "text-secondary hover:bg-secondary-container/20",
+                    "font-display text-sm font-bold",
+                    meta.text,
                   )}
                 >
-                  {isAdded ? <Check size={12} /> : <Plus size={12} />}
-                  {isAdded ? "Added" : "Plan"}
-                </button>
-              </div>
-            </article>
+                  {item.title}
+                </h3>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-on-surface-variant">
+                    {meta.label} • {item.publishedLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleSave(item.id)}
+                    aria-pressed={isSaved}
+                    className={cn(
+                      "flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors duration-200",
+                      isSaved
+                        ? "bg-primary/15 text-primary"
+                        : "text-secondary hover:bg-secondary-container/20",
+                    )}
+                  >
+                    {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}
+                    {isSaved ? "Saved" : "Save"}
+                  </button>
+                </div>
+              </article>
             </div>
           );
         })}
