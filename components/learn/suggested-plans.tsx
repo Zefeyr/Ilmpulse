@@ -6,13 +6,19 @@ import { Check, LoaderCircle, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
+import type { TaskResource } from "@/lib/types";
+
+export interface SuggestedStep {
+  title: string;
+  resources: TaskResource[];
+}
 
 export interface SuggestedPlan {
   /** Stable id derives from the domain, so started/dismissed survive re-renders. */
   id: string;
   domain: string;
   reason: string;
-  roadmap: string[];
+  roadmap: SuggestedStep[];
 }
 
 const MAX_SUGGESTIONS = 2;
@@ -23,7 +29,7 @@ const MAX_SUGGESTIONS = 2;
  * multi-second model call for an already-generated domain. Regeneration is
  * the Retry button's job — it bypasses the cache.
  */
-const generatedCache = new Map<string, string[]>();
+const generatedCache = new Map<string, SuggestedStep[]>();
 
 /**
  * AI-personalized suggestions: ranks the user's saved-item domains (capped,
@@ -44,7 +50,7 @@ export function SuggestedPlans({
 }) {
   const { savedItems } = useSavedItems();
   const [roadmaps, setRoadmaps] = useState<
-    Record<string, string[] | null | undefined>
+    Record<string, SuggestedStep[] | null | undefined>
   >({});
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   // Tracks domains whose generation already started, so the transient
@@ -86,7 +92,7 @@ export function SuggestedPlans({
       }),
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((data: { steps?: string[] }) => {
+      .then((data: { steps?: SuggestedStep[] }) => {
         const steps = Array.isArray(data.steps) ? data.steps : [];
         if (steps.length > 0) generatedCache.set(domain, steps);
         setRoadmaps((prev) => ({
@@ -240,7 +246,7 @@ export function SuggestedPlans({
                       <span className="mt-0.5 font-mono text-[10px] text-primary">
                         {String(j + 1).padStart(2, "0")}
                       </span>
-                      {step}
+                      {step.title}
                     </li>
                   ))}
                 </ol>

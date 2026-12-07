@@ -5,21 +5,22 @@ import {
   BookMarked,
   ExternalLink,
   Inbox,
-  Plus,
+  Sparkles,
   Verified,
   FolderKanban,
 } from "lucide-react";
 
 import { DetailDrawer } from "@/components/radar/detail-drawer";
-import { NewTopicModal } from "@/components/learn/new-topic-modal";
+import { NewTopicModal, type GeneratedStep } from "@/components/learn/new-topic-modal";
 import { NotesDrawer } from "@/components/learn/notes-drawer";
 import { PlanCard } from "@/components/learn/plan-card";
-import { SuggestedPlans } from "@/components/learn/suggested-plans";
+import { RoadmapDialog } from "@/components/learn/roadmap-dialog";
+import { SuggestedPlans, type SuggestedPlan } from "@/components/learn/suggested-plans";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
 import { useSavedItems } from "@/lib/saved-items";
-import { createPlan, deletePlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
+import { createPlan, toggleTask as toggleTaskAction } from "@/app/actions/plans";
 import { cn } from "@/lib/utils";
 import type {
   ChecklistTask,
@@ -27,7 +28,6 @@ import type {
   LearningPlan,
   PlanStats,
 } from "@/lib/types";
-import type { SuggestedPlan } from "@/components/learn/suggested-plans";
 
 const KANBAN_COLUMNS = [
   { status: "to_learn", label: "To Learn", dot: "bg-outline" },
@@ -55,31 +55,37 @@ function deriveStatus(
   return "in_progress";
 }
 
-/** AI checklist steps when provided; template fallback otherwise. */
+/** AI roadmap steps when provided; template fallback otherwise. */
 function buildCustomTasks(
   topic: string,
   planId: string,
   startSeq: number,
-  steps?: string[],
+  steps?: GeneratedStep[],
 ): ChecklistTask[] {
   const resolved =
     steps && steps.length >= 4
       ? steps
       : [
-          `Skim a primer on ${topic} and set a goal`,
-          `Deep-dive the core concepts of ${topic}`,
-          `Build a small hands-on project using ${topic}`,
-          `Write a teach-back summary of ${topic}`,
+          { title: `Skim a primer on ${topic} and set a goal`, resources: [] },
+          { title: `Deep-dive the core concepts of ${topic}`, resources: [] },
+          { title: `Build a small hands-on project using ${topic}`, resources: [] },
+          { title: `Write a teach-back summary of ${topic}`, resources: [] },
         ];
-  return resolved.map((title, i) => ({
+  return resolved.map((step, i) => ({
     id: `custom-${planId}-${startSeq + i}`,
     planId,
-    title,
+    title: step.title,
     notes: null,
     isCompleted: false,
     position: startSeq + i,
+    resources: step.resources?.length ? step.resources : null,
   }));
 }
+
+const ROADMAP_TOPIC_RE = /^(.+) Roadmap$/;
+/** Resolves the domain a plan covers (tag first, "{X} Roadmap" topic second). */
+const topicDomainOf = (plan: LearningPlan): string | undefined =>
+  plan.tags[0] ?? plan.topic.match(ROADMAP_TOPIC_RE)?.[1];
 
 export function LearningHub({
   plans: initialPlans,
@@ -90,11 +96,13 @@ export function LearningHub({
   stats: PlanStats;
   feedItems: FeedItem[];
 }) {
-  const { savedIds, savedItems, toggleSave } = useSavedItems();
+  const { savedItems, toggleSave } = useSavedItems();
   const [plans, setPlans] = useState(initialPlans);
   const [notesPlan, setNotesPlan] = useState<LearningPlan | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [roadmapPlan, setRoadmapPlan] = useState<LearningPlan | null>(null);
+  const [roadmapOpen, setRoadmapOpen] = useState(false);
   const [vaultItem, setVaultItem] = useState<FeedItem | null>(null);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [tab, setTab] = useState("board");
@@ -185,13 +193,14 @@ export function LearningHub({
       sourceLabel: "Suggested • AI Generated",
       domains: [suggestion.domain as LearningPlan["domains"][number]],
       tags: [suggestion.domain],
-      tasks: suggestion.roadmap.map((title, i) => ({
+      tasks: suggestion.roadmap.map((step, i) => ({
         id: `${id}-task-${i}`,
         planId: id,
-        title,
+        title: step.title,
         notes: null,
         isCompleted: false,
         position: i,
+        resources: step.resources?.length ? step.resources : null,
       })),
     };
     setPlans((prev) => [newPlan, ...prev]);
@@ -207,6 +216,7 @@ export function LearningHub({
         tasks: newPlan.tasks.map((t) => ({
           title: t.title,
           position: t.position,
+          resources: t.resources ?? undefined,
         })),
       });
       if (!result.ok) {
@@ -219,9 +229,9 @@ export function LearningHub({
               ? {
                   ...p,
                   id: result.id!,
-                  tasks: p.tasks.map((t, i) => ({
+                  tasks: p.tasks.map((t) => ({
                     ...t,
-                    id: `${result.id}-task-${i}`,
+                    id: `${result.id}-task-${t.position}`,
                     planId: result.id!,
                   })),
                 }
@@ -232,17 +242,40 @@ export function LearningHub({
     });
   };
 
-  const cancelPlan = (planId: string) => {
-    setPlans((prev) => prev.filter((p) => p.id !== planId));
-    if (!planId.startsWith("plan-")) {
-      startTransition(async () => {
-        const result = await deletePlan(planId);
-        if (!result.ok) console.warn("[plans] deletePlan:", result.error);
-      });
-    }
+  const openRoadmap = (plan: LearningPlan) => {
+    setRoadmapPlan(plan);
+    setRoadmapOpen(true);
   };
 
-  const addCustomTopic = (topic: string, steps?: string[]) => {
+  /** Renames locally for everyone; DB write happens in the dialog. */
+  const renameTopic = (planId: string, topic: string) => {
+    setPlans((prev) =>
+      prev.map((p) => (p.id === planId ? { ...p, topic } : p)),
+    );
+    setRoadmapPlan((prev) =>
+      prev && prev.id === planId ? { ...prev, topic } : prev,
+    );
+  };
+
+  /** New task list after an AI adjustment — derives status like toggles do. */
+  const replaceTasks = (planId: string, tasks: ChecklistTask[]) => {
+    const apply = (plan: LearningPlan): LearningPlan => {
+      const done = tasks.filter((t) => t.isCompleted).length;
+      const status: LearningPlan["status"] =
+        plan.status === "mastered"
+          ? "mastered"
+          : done === 0
+            ? "to_learn"
+            : done === tasks.length
+              ? "mastered"
+              : "in_progress";
+      return { ...plan, tasks, status };
+    };
+    setPlans((prev) => prev.map((p) => (p.id === planId ? apply(p) : p)));
+    setRoadmapPlan((prev) => (prev && prev.id === planId ? apply(prev) : prev));
+  };
+
+  const addCustomTopic = (topic: string, steps?: GeneratedStep[]) => {
     const id = `plan-custom-${++customSeq.current}`;
     const newPlan: LearningPlan = {
       id,
@@ -251,7 +284,7 @@ export function LearningHub({
       goal: null,
       status: "to_learn",
       isFocus: false,
-      sourceLabel: "Custom Topic • AI Generated",
+      sourceLabel: "Personal Plan • AI Generated",
       domains: [],
       tags: [],
       tasks: buildCustomTasks(topic, id, 0, steps),
@@ -269,6 +302,7 @@ export function LearningHub({
         tasks: newPlan.tasks.map((t) => ({
           title: t.title,
           position: t.position,
+          resources: t.resources ?? undefined,
         })),
       });
       if (!result.ok) {
@@ -281,9 +315,9 @@ export function LearningHub({
               ? {
                   ...p,
                   id: result.id!,
-                  tasks: p.tasks.map((t, i) => ({
+                  tasks: p.tasks.map((t) => ({
                     ...t,
-                    id: `${result.id}-task-${i}`,
+                    id: `${result.id}-task-${t.position}`,
                     planId: result.id!,
                   })),
                 }
@@ -309,10 +343,6 @@ export function LearningHub({
   // re-suggested. Built from plan topics because the DB persists only
   // topic/goal/status — id prefixes, sourceLabel, tags, and domains are
   // client-side only and vanish on reload.
-  const ROADMAP_TOPIC_RE = /^(.+) Roadmap$/;
-  const topicDomainOf = (plan: LearningPlan): string | undefined =>
-    plan.tags[0] ?? plan.topic.match(ROADMAP_TOPIC_RE)?.[1];
-
   const startedSuggestedDomains = useMemo(
     () =>
       new Set(
@@ -451,8 +481,8 @@ export function LearningHub({
               className="gap-1.5 border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary/60 hover:text-primary"
               onClick={() => setModalOpen(true)}
             >
-              <Plus size={14} />
-              Add Custom Topic
+              <Sparkles size={14} />
+              Generate Personal Learning Plan
             </Button>
           )}
         </div>
@@ -520,9 +550,8 @@ export function LearningHub({
                         key={plan.id}
                         plan={plan}
                         sourceRef={sourceRefFor(plan)}
-                        onToggleTask={toggleTask}
+                        onOpenRoadmap={openRoadmap}
                         onOpenNotes={openNotes}
-                        onCancel={cancelPlan}
                       />
                     ))}
                   </div>
@@ -634,6 +663,14 @@ export function LearningHub({
         plan={notesPlan}
         open={notesOpen}
         onOpenChange={setNotesOpen}
+      />
+      <RoadmapDialog
+        plan={roadmapPlan}
+        open={roadmapOpen}
+        onOpenChange={setRoadmapOpen}
+        onRename={renameTopic}
+        onToggleTask={toggleTask}
+        onTasksReplaced={replaceTasks}
       />
       <NewTopicModal
         open={modalOpen}
