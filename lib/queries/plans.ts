@@ -2,6 +2,8 @@
 // RLS). Anonymous or failed reads resolve to empty — the UI shows honest
 // empty states, never fabricated data.
 
+import { io } from "next/cache";
+
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { getAuthUser } from "@/lib/queries/user";
 import type {
@@ -47,6 +49,10 @@ export async function getPlansWithStats(): Promise<{
   plans: LearningPlan[];
   stats: PlanStats;
 }> {
+  // computeStats reads Date.now() (streak window, weekly completion) — these
+  // stats are per-request user data, so escape the static shell explicitly.
+  // During a real request io() resolves immediately.
+  await io();
   const rows = await fetchPlanRows();
   const plans = mapPlanRows(rows);
   return { plans, stats: computeStats(plans) };

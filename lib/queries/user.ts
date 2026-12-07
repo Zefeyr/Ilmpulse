@@ -1,6 +1,7 @@
 // Current-user queries backed by live Supabase Auth.
 
 import { cache } from "react";
+import { io } from "next/cache";
 
 import type { UserInfo } from "@/components/shell/nav";
 import { createClient } from "@/lib/supabase/server";
@@ -12,8 +13,14 @@ import type { User } from "@supabase/supabase-js";
  * 4+ times in parallel branches (page, plans, saved items, shell). React's
  * cache() memoizes the promise per request, collapsing those calls to one
  * network roundtrip while keeping getUser() semantics.
+ *
+ * io() escapes the prerender shell: supabase.auth.getUser() internally reads
+ * Date.now() (session-expiry check in __loadSession), which is unstable under
+ * Cache Components. Session state is inherently per-request, so it belongs
+ * after the dynamic escape; io() resolves immediately during real requests.
  */
 export const getAuthUser = cache(async (): Promise<User | null> => {
+  await io();
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   return auth?.user ?? null;
