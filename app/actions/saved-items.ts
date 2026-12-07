@@ -1,7 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-
 import { createClient } from "@/lib/supabase/server";
 
 export interface ToggleSaveResult {
@@ -13,16 +11,12 @@ export interface ToggleSaveResult {
  * Adds or removes a feed-item bookmark for the signed-in user. Runs through
  * the user's own session so RLS enforces ownership; unauthenticated callers
  * get an explicit error rather than silent success.
- */
-/**
- * Adds or removes a feed-item bookmark for the signed-in user. Runs through
- * the user's own session so RLS enforces ownership; unauthenticated callers
- * get an explicit error rather than silent success.
  *
- * No revalidatePath here: the radar UI updates optimistically via the
- * SavedItemsProvider, and /learn's saved-ids query is dynamic (uncached),
- * so it already re-resolves on the next navigation. Invalidating the page
- * on every toggle would thrash the shared feed cache and slow navigation.
+ * No revalidatePath, and a minimal number of round trips: the radar UI
+ * updates optimistically via the SavedItemsProvider, and /learn's saved-ids
+ * query is dynamic (uncached), so it already re-resolves on the next
+ * navigation. Item existence relies on the saved_items.feed_item_id FK
+ * instead of a pre-SELECT (a forged id fails the insert harmlessly).
  */
 export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveResult> {
   const supabase = await createClient();
@@ -31,35 +25,30 @@ export async function toggleSavedItem(feedItemId: string): Promise<ToggleSaveRes
     return { saved: false, error: "unauthenticated" };
   }
 
-  // Confirm the item exists (also guards against client-forged ids).
-  const { data: item } = await supabase
-    .from("feed_items")
-    .select("id")
-    .eq("id", feedItemId)
-    .single();
-  if (!item) {
-    return { saved: false, error: "feed item not found" };
-  }
-
-  const { data: existing } = await supabase
+  // Unsave: composite-key delete, no pre-select needed.
+  const del = await supabase
     .from("saved_items")
-    .select("id")
+    .delete()
     .eq("user_id", auth.user.id)
     .eq("feed_item_id", feedItemId)
-    .maybeSingle();
-
-  if (existing) {
-    const { error } = await supabase
-      .from("saved_items")
-      .delete()
-      .eq("id", existing.id);
-    if (error) return { saved: true, error: error.message };
+    .select("id");
+  if (del.data && del.data.length > 0) {
     return { saved: false };
   }
 
-  const { error } = await supabase
+  // Save: upsert with ignoreDuplicates so a double-save stays a no-op.
+  // FK violation (23503) means the feed item doesn't exist.
+  const ins = await supabase
     .from("saved_items")
-    .insert({ user_id: auth.user.id, feed_item_id: feedItemId });
-  if (error) return { saved: false, error: error.message };
+    .upsert(
+      { user_id: auth.user.id, feed_item_id: feedItemId },
+      { onConflict: "user_id,feed_item_id", ignoreDuplicates: true },
+    );
+  if (ins.error) {
+    if (ins.error.code === "23503") {
+      return { saved: false, error: "feed item not found" };
+    }
+    return { saved: false, error: ins.error.message };
+  }
   return { saved: true };
 }
