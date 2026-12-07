@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Check, LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ const MAX_NAME_LENGTH = 60;
 export function ProfileForm({ currentName }: { currentName: string }) {
   const [name, setName] = useState(currentName.slice(0, MAX_NAME_LENGTH));
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
   const [feedback, setFeedback] = useState<
     { kind: "ok" | "error"; message: string } | null
   >(null);
@@ -29,6 +31,9 @@ export function ProfileForm({ currentName }: { currentName: string }) {
     startTransition(async () => {
       const result = await updateDisplayName(trimmed);
       if (result.ok) {
+        // Re-fetch server components so the topbar/user-menu name updates
+        // without a full page reload.
+        router.refresh();
         setFeedback({ kind: "ok", message: "Display name updated." });
       } else {
         setFeedback({ kind: "error", message: result.error ?? "Update failed." });

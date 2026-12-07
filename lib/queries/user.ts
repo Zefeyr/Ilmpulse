@@ -5,36 +5,44 @@ import { createClient } from "@/lib/supabase/server";
 
 /**
  * Resolves the signed-in user's display info from Supabase Auth.
- * Returns null when no session exists; callers decide how to render that.
+ *
+ * Uses getUser() (authenticated round-trip to the auth server) rather than
+ * getClaims() (decoded JWT snapshot): metadata changes made via updateUser
+ * — e.g. the display-name editor in Settings — are reflected immediately,
+ * while a JWT would keep serving stale claims until token refresh.
+ *
+ * Security posture is unchanged: the client is still constructed from
+ * httpOnly session cookies, getUser() validates the token server-side
+ * against Supabase Auth, and RLS continues to govern all data access.
+ * Returns null when no session exists or validation fails; callers decide
+ * how to render that.
  */
 export async function getCurrentUser(): Promise<UserInfo | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
+  const { data: auth, error } = await supabase.auth.getUser();
 
-  if (error || !data?.claims) {
+  if (error || !auth?.user) {
     return null;
   }
 
-  const claims = data.claims as {
-    email?: string;
-    user_metadata?: {
-      full_name?: string;
-      name?: string;
-      pdpa_accepted_at?: string;
-    };
+  const user = auth.user;
+  const metadata = user.user_metadata as {
+    full_name?: string;
+    name?: string;
+    pdpa_accepted_at?: string;
   };
 
   const name =
-    claims.user_metadata?.full_name ??
-    claims.user_metadata?.name ??
-    claims.email?.split("@")[0] ??
+    metadata.full_name ??
+    metadata.name ??
+    user.email?.split("@")[0] ??
     "User";
 
   return {
     name,
     initials: deriveInitials(name),
-    email: claims.email ?? null,
-    pdpaConsentAt: claims.user_metadata?.pdpa_accepted_at ?? null,
+    email: user.email ?? null,
+    pdpaConsentAt: metadata.pdpa_accepted_at ?? null,
   };
 }
 
