@@ -16,6 +16,7 @@ import { NotesDrawer } from "@/components/learn/notes-drawer";
 import { PlanCard } from "@/components/learn/plan-card";
 import { RoadmapDialog } from "@/components/learn/roadmap-dialog";
 import { SuggestedPlans, type SuggestedPlan } from "@/components/learn/suggested-plans";
+import { StatTile } from "@/components/dashboard/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KIND_META, KIND_OF, SOURCE_LABEL } from "@/components/radar/kind-meta";
@@ -32,7 +33,6 @@ import type {
 const KANBAN_COLUMNS = [
   { status: "to_learn", label: "To Learn", dot: "bg-outline" },
   { status: "in_progress", label: "In Progress", dot: "bg-secondary" },
-  { status: "mastered", label: "Mastered", dot: "bg-primary" },
 ] as const;
 
 /**
@@ -351,6 +351,9 @@ export function LearningHub({
     return grouped;
   }, [plans]);
 
+  // Mastered plans live on the Archive page, not on the board.
+  const archivedCount = byStatus.mastered.length;
+
   // Anti-overwhelm dedupe: domains the user already started (suggested or
   // custom "{X} Roadmap" plans) and domains covered by board plans are never
   // re-suggested. Built from plan topics because the DB persists only
@@ -425,8 +428,8 @@ export function LearningHub({
             icon={<Verified size={18} className="text-primary" />}
             label="Topics Mastered"
             value={`${liveStats.topicsMastered} Topics`}
-            hint="Click to view your mastered topics"
-            onClick={() => flash("mastered")}
+            hint="View your mastered topics in the archive"
+            onClick={() => (window.location.href = "/archived")}
           />
         </div>
         <div className="anim-enter" style={{ animationDelay: "140ms" }}>
@@ -501,7 +504,7 @@ export function LearningHub({
         </div>
 
         <TabsContent value="board" className="mt-5 flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {KANBAN_COLUMNS.map((col, i) => {
               const columnPlans = byStatus[col.status];
               const stepsDone = columnPlans.reduce(
@@ -543,12 +546,6 @@ export function LearningHub({
                     {col.status === "in_progress" && stepsTotal > 0 && (
                       <span className="ml-auto font-mono text-[11px] text-on-surface-variant">
                         {stepsDone}/{stepsTotal} steps done
-                      </span>
-                    )}
-                    {col.status === "mastered" && columnPlans.length > 0 && (
-                      <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-primary">
-                        <Verified size={12} />
-                        nice work
                       </span>
                     )}
                   </div>
@@ -666,6 +663,17 @@ export function LearningHub({
         </TabsContent>
       </Tabs>
 
+      {archivedCount > 0 && (
+        <a
+          href="/archived"
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-outline-variant px-4 py-3 text-xs text-on-surface-variant transition-colors hover:border-primary/50 hover:text-primary"
+        >
+          <Verified size={13} />
+          {archivedCount} mastered {archivedCount === 1 ? "plan" : "plans"} in
+          your archive
+        </a>
+      )}
+
       <DetailDrawer
         item={vaultItem ? { ...vaultItem, addedToPlan: true } : null}
         open={vaultOpen}
@@ -695,62 +703,3 @@ export function LearningHub({
   );
 }
 
-function StatTile({
-  icon,
-  label,
-  value,
-  valueClassName,
-  hint,
-  onClick,
-  children,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  valueClassName?: string;
-  hint?: string;
-  onClick?: () => void;
-  children?: React.ReactNode;
-}) {
-  const content = (
-    <div
-      className={cn(
-        "card-glow flex items-center justify-between rounded-md border border-outline-variant bg-surface-container p-5 transition-all duration-300 hover:border-outline hover:shadow-md",
-        onClick && "cursor-pointer hover:border-primary/40",
-      )}
-      title={hint}
-    >
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-          {label}
-        </span>
-        <span
-          className={cn(
-            "font-display text-2xl font-bold text-on-surface",
-            valueClassName,
-          )}
-        >
-          {value}
-        </span>
-        {children}
-      </div>
-      <span className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/15">
-        {icon}
-      </span>
-    </div>
-  );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className="block w-full text-left"
-        aria-label={hint ?? label}
-      >
-        {content}
-      </button>
-    );
-  }
-  return content;
-}

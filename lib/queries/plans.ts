@@ -86,6 +86,15 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
     // Mastered is sticky — a mastered plan stays mastered even if tasks are
     // later unchecked (matches the UI behavior).
     const status = persisted === "mastered" ? "mastered" : derived;
+    // The archive sorts by when the plan was finished: the last task's
+    // completion time (null when unknown — old rows pre-migration 0003).
+    const completedTimes = tasks
+      .filter((t) => t.isCompleted && t.completedAt)
+      .map((t) => t.completedAt!);
+    const masteredAt =
+      status === "mastered" && completedTimes.length > 0
+        ? completedTimes.sort().slice(-1)[0]
+        : undefined;
 
     return {
       id: row.id,
@@ -100,6 +109,7 @@ function mapPlanRows(rows: PlanRow[] | null): LearningPlan[] {
       domains: [],
       tags: [],
       notes: row.notes,
+      masteredAt,
       tasks,
     };
   });
