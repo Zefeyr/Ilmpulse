@@ -5,6 +5,8 @@
 
 import OpenAI from "openai";
 
+import { DOMAINS } from "@/lib/types";
+
 export const SUMMARY_MODEL = "ilmu-mini-v3.3";
 export const SUMMARY_VERSION = 1;
 const CALL_TIMEOUT_MS = 30_000;
@@ -46,7 +48,7 @@ Respond with ONLY a JSON object matching this schema:
   "innovation": string <= 200 chars, the notable approach or contribution,
   "outcome":   string <= 200 chars,  results, reception, or why it matters,
   "checklist_steps": [4 to 5 strings, each <= 120 chars, actionable study steps ordered from read-summaries to hands-on],
-  "domains":   [0-2 strings from: LLMs, Web Dev, DevOps, Computer Vision, Cybersecurity],
+  "domains":   [0-2 strings from: ${DOMAINS.join(", ")}],
   "tags":      [up to 4 short lowercase tags],
   "ai_score":  integer 1-10: how novel and practically useful this item is for a
                junior developer deciding what to learn next. 9-10 = important new
@@ -132,7 +134,7 @@ function validate(raw: string): ItemSummary | null {
     .filter((s): s is string => s !== null);
   if (steps.length < 4 || steps.length > 5) return null;
 
-  const ALLOWED = ["LLMs", "Web Dev", "DevOps", "Computer Vision", "Cybersecurity"];
+  const ALLOWED: readonly string[] = DOMAINS;
   const domains = Array.isArray(obj.domains)
     ? (obj.domains as unknown[])
         .filter((d): d is string => typeof d === "string" && ALLOWED.includes(d))

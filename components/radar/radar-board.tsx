@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSavedItems } from "@/lib/saved-items";
 import { cn } from "@/lib/utils";
+import { DOMAINS } from "@/lib/types";
 import type { Domain, FeedItem } from "@/lib/types";
 
 type SearchResultItem = Pick<
@@ -20,22 +21,25 @@ type SearchResultItem = Pick<
   fromSearch: true;
 };
 
-const DOMAIN_FILTERS: readonly (Domain | "All")[] = [
-  "All",
-  "LLMs",
-  "Web Dev",
-  "DevOps",
-  "Computer Vision",
-  "Cybersecurity",
-] as const;
+// Full shared taxonomy in stable order (see DOMAINS in lib/types.ts) — the
+// pill row lists every domain so the filter set is predictable; counts come
+// from real data below.
+const DOMAIN_FILTERS: readonly (Domain | "All")[] = ["All", ...DOMAINS];
 
-/** Chart-token color per domain for the distribution strip (chart-1..5). */
+/** Bar color per domain for the distribution strip: the five --chart tokens
+    for the original domains, tint-derived classes for the ones added with
+    the expanded taxonomy (kept CSS-only, no chart library). */
 const DOMAIN_CHART_COLOR: Record<Domain, string> = {
   LLMs: "bg-chart-1",
   "Web Dev": "bg-chart-2",
   DevOps: "bg-chart-3",
   "Computer Vision": "bg-chart-4",
   Cybersecurity: "bg-chart-5",
+  Databases: "bg-tertiary",
+  "Data Engineering": "bg-secondary",
+  "Hardware & Systems": "bg-primary",
+  Tooling: "bg-outline",
+  "Privacy & Regulation": "bg-error",
 };
 
 type CategoryFilter = "all" | FeedItem["source"];
