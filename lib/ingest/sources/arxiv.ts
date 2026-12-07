@@ -8,7 +8,7 @@ import type { RawItem, SourceResult } from "@/lib/ingest/types";
 
 const API_URL = "https://export.arxiv.org/api/query";
 const CATEGORIES = "cs.AI+OR+cs.LG+OR+cs.SE";
-const MAX_RESULTS = 15;
+const MAX_RESULTS = 10;
 const FETCH_TIMEOUT_MS = 10_000;
 
 interface ArxivEntry {

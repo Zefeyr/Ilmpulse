@@ -7,7 +7,7 @@ import { classifyDomains } from "@/lib/ingest/classify";
 
 const BASE = "https://hacker-news.firebaseio.com/v0";
 const MAX_STORIES = 30;
-const KEEP_ITEMS = 15;
+const KEEP_ITEMS = 10;
 const FETCH_TIMEOUT_MS = 10_000;
 
 interface HnItem {
