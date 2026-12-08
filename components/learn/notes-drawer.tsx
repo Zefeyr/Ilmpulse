@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 import { savePlanNotes } from "@/app/actions/plans";
@@ -14,6 +14,28 @@ import {
 } from "@/components/ui/sheet";
 import type { LearningPlan } from "@/lib/types";
 
+type SaveState = "idle" | "saving" | "saved" | "saved-device" | "error";
+
+const notesKey = (planId: string) => `ilmpulse:notes:${planId}`;
+
+/** Session/device-only notes for demo plans (ids prefixed "plan-"). */
+function readLocalNotes(planId: string): string {
+  try {
+    return localStorage.getItem(notesKey(planId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeLocalNotes(planId: string, notes: string): boolean {
+  try {
+    localStorage.setItem(notesKey(planId), notes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function NotesDrawer({
   plan,
   open,
@@ -24,23 +46,42 @@ export function NotesDrawer({
   onOpenChange: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
-  const [, startTransition] = useTransition();
+  const [saveState, setSaveState] = useState<SaveState>("idle");
 
-  // Database plans carry notes in learning_plans.notes (loaded with the plan);
-  // demo/mock plans have none — the scratchpad starts empty for them.
+  const isDbPlan = plan ? !plan.id.startsWith("plan-") : false;
+
+  // Reset when a different plan opens; demo plans load their device notes.
+  useEffect(() => {
+    if (open && plan && !isDbPlan) {
+      setDraft(readLocalNotes(plan.id) || plan.notes || "");
+      setSaveState("idle");
+    }
+    if (!open) {
+      setDraft(null);
+      setSaveState("idle");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, plan?.id]);
+
   const value = draft ?? plan?.notes ?? "";
+  const dirty = draft !== null && draft !== (plan?.notes ?? "");
 
   const handleSave = () => {
     if (!plan) return;
-    const isDbPlan = !plan.id.startsWith("plan-");
+    const notes = draft ?? "";
+
     if (!isDbPlan) {
-      // Demo plan: keep session-only behavior but don't pretend it saved.
-      setSaveState("error");
+      // Demo plan: persist on this device — honest "saved on this device"
+      // feedback instead of a misleading error.
+      setSaveState(writeLocalNotes(plan.id, notes) ? "saved-device" : "error");
       return;
     }
-    startTransition(async () => {
-      const result = await savePlanNotes(plan.id, draft ?? "");
+
+    setSaveState("saving");
+    // Fire-and-forget (see learning-hub toggleTask): writes must not hold
+    // the drawer or navigation hostage. The drawer keeps its own copy so
+    // the text survives even if the user closes the sheet mid-write.
+    void savePlanNotes(plan.id, notes).then((result) => {
       setSaveState(result.ok ? "saved" : "error");
       if (result.ok) setDraft(null);
     });
@@ -50,6 +91,11 @@ export function NotesDrawer({
     <Sheet
       open={open}
       onOpenChange={(next) => {
+        if (!next && plan && isDbPlan && dirty && saveState !== "saved") {
+          // Closing with unsaved edits on a real plan: persist silently so
+          // nothing is lost, rather than silently discarding.
+          void savePlanNotes(plan.id, value);
+        }
         setDraft(null);
         setSaveState("idle");
         onOpenChange(next);
@@ -98,14 +144,20 @@ export function NotesDrawer({
         <div className="border-t border-outline-variant px-6 py-4">
           <Button
             className="w-full"
-            disabled={saveState === "saved"}
+            disabled={saveState === "saving" || saveState === "saved" || saveState === "saved-device"}
             onClick={handleSave}
           >
-            {saveState === "saved"
-              ? "Saved ✓"
-              : saveState === "error"
-                ? "Sign in to save notes"
-                : "Save Scratchpad"}
+            {saveState === "saving"
+              ? "Saving…"
+              : saveState === "saved"
+                ? "Saved ✓"
+                : saveState === "saved-device"
+                  ? "Saved on this device ✓"
+                  : saveState === "error"
+                    ? "Couldn't save — try again"
+                    : isDbPlan
+                      ? "Save Scratchpad"
+                      : "Save (this device)"}
           </Button>
         </div>
       </SheetContent>

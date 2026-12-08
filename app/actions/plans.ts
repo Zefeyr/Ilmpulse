@@ -3,7 +3,6 @@
 // Learning-plan writes. Every action runs through the signed-in user's own
 // session so RLS enforces ownership — no service-role client here.
 
-import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
 import { getAuthUser } from "@/lib/queries/user";
@@ -110,8 +109,9 @@ export async function createPlan(
     }
   }
 
-  revalidatePath("/learn");
-  revalidatePath("/dashboard");
+  // No revalidatePath: pages are cookie-dynamic (per-request) and the hub
+  // applies optimistic state — immediate invalidations would only clear
+  // prefetched routes and stall the next navigation.
   return { ok: true, id: inserted.id };
 }
 
@@ -197,7 +197,8 @@ export async function savePlanNotes(
     .eq("id", planId)
     .eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/learn");
+  // No revalidatePath (see createPlan) — the drawer applies the result
+  // locally and pages re-render per request.
   return { ok: true };
 }
 
@@ -252,8 +253,7 @@ export async function updatePlanTasks(
   );
   if (ins.error) return { ok: false, error: ins.error.message };
 
-  revalidatePath("/learn");
-  revalidatePath("/dashboard");
+  // No revalidatePath (see createPlan) — optimistic UI covers it.
   return { ok: true };
 }
 
@@ -275,8 +275,7 @@ export async function renamePlan(
     .eq("id", planId)
     .eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/learn");
-  revalidatePath("/dashboard");
+  // No revalidatePath (see createPlan).
   return { ok: true };
 }
 
@@ -291,7 +290,7 @@ export async function deletePlan(planId: string): Promise<ActionResult> {
     .eq("id", planId)
     .eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/learn");
-  revalidatePath("/dashboard");
+  // No revalidatePath (see createPlan) — the card already reflects the
+  // rename optimistically and pages re-render per request.
   return { ok: true };
 }

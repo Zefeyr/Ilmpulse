@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import { toggleSavedItem } from "@/app/actions/saved-items";
 import type { FeedItem } from "@/lib/types";
@@ -11,8 +11,6 @@ interface SavedItemsContextValue {
   toggleSave: (id: string) => void;
   /** Full feed items for every saved id (for vault / suggestion views). */
   savedItems: FeedItem[];
-  /** True while a save/unsave write is in flight. */
-  pending: boolean;
 }
 
 const SavedItemsContext = createContext<SavedItemsContextValue | null>(null);
@@ -35,10 +33,13 @@ export function SavedItemsProvider({
   const [savedIds, setSavedIds] = useState<Set<string>>(
     () => new Set(initiallySaved ?? []),
   );
-  const [pending, startTransition] = useTransition();
 
   const toggleSave = useCallback((id: string) => {
-    // Optimistic flip so the bookmark feels instant.
+    // Optimistic flip so the bookmark feels instant. The write is NOT wrapped
+    // in a transition: a pending transition defers navigations until it
+    // completes, so clicking a sidebar link right after saving would stall
+    // for the auth roundtrip + write. Fire-and-forget keeps navigation
+    // instant; failures still revert the flip.
     setSavedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -48,8 +49,7 @@ export function SavedItemsProvider({
       }
       return next;
     });
-    startTransition(async () => {
-      const result = await toggleSavedItem(id);
+    void toggleSavedItem(id).then((result) => {
       if (result.error) {
         // Revert the optimistic flip on failure (e.g. not signed in yet,
         // or the item vanished between render and write).
@@ -71,9 +71,8 @@ export function SavedItemsProvider({
       savedIds,
       toggleSave,
       savedItems: items.filter((item) => savedIds.has(item.id)),
-      pending,
     };
-  }, [items, savedIds, pending, toggleSave]);
+  }, [items, savedIds, toggleSave]);
 
   return (
     <SavedItemsContext.Provider value={value}>
