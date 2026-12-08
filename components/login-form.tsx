@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export function LoginForm({
@@ -18,7 +17,6 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -32,9 +30,11 @@ export function LoginForm({
         password,
       });
       if (error) throw error;
-      // Validated relative target from ?next= — falls back to /dashboard.
-      router.push(safeRedirect(next));
-      router.refresh();
+      // Full page load, not a client-side navigation: the session identity
+      // just changed, and per-session App Shell caches + in-memory provider
+      // state must be rebuilt for the new identity — a soft push can render
+      // inside the previous session's shell.
+      window.location.assign(safeRedirect(next));
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {
