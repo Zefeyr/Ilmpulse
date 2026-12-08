@@ -172,6 +172,13 @@ export async function toggleTask(
     return { ok: false, error: planRes.error.message };
   }
 
+  // Mastering moves a plan into /archived — that route is a static shell,
+  // so it needs explicit invalidation to stop serving a stale empty state.
+  if (status === "mastered") {
+    revalidatePath("/archived");
+    revalidatePath("/dashboard");
+  }
+
   return { ok: true };
 }
 
