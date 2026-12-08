@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
   BookOpenText,
   Inbox,
   LayoutDashboard,
@@ -145,13 +144,6 @@ export function Breadcrumb() {
 export function TopBarActions({ user }: { user: UserInfo | null }) {
   return (
     <div className="flex items-center gap-3">
-      <button
-        type="button"
-        aria-label="Notifications"
-        className="flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant text-on-surface-variant hover:text-on-surface"
-      >
-        <Bell size={18} />
-      </button>
       {user && <UserMenu user={user} />}
     </div>
   );
