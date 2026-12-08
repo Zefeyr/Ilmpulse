@@ -160,12 +160,10 @@ export function LearningHub({
     // Persist only database-backed plans (client-generated ids like
     // "plan-custom-*"/"plan-sugg-*" are persisted by createPlan separately).
     if (!planId.startsWith("plan-")) {
-      startTransition(async () => {
-        const result = await toggleTaskAction(
-          planId,
-          taskId,
-          !task.isCompleted,
-        );
+      // Fire-and-forget: a pending transition defers navigations, so wrapping
+      // this in startTransition stalled tab switches right after a toggle.
+      // Failures only warn — the server is the authority on next load.
+      void toggleTaskAction(planId, taskId, !task.isCompleted).then((result) => {
         if (!result.ok) console.warn("[plans] toggleTask:", result.error);
       });
     }
@@ -248,8 +246,10 @@ export function LearningHub({
   const cancelPlan = (planId: string) => {
     setPlans((prev) => prev.filter((p) => p.id !== planId));
     if (!planId.startsWith("plan-")) {
-      startTransition(async () => {
-        const result = await deletePlan(planId);
+      // Fire-and-forget (see toggleTask): deletePlan's revalidatePath inside
+      // a pending transition cleared every prefetched route and deferred the
+      // next navigation — the post-delete Archive-tab stall.
+      void deletePlan(planId).then((result) => {
         if (!result.ok) console.warn("[plans] deletePlan:", result.error);
       });
     }
